@@ -4,7 +4,8 @@
 Its throughputs, sky and detector terms come from real, reduced data: standard
 stars that we reduce ourselves with [PypeIt](https://github.com/pypeit/PypeIt),
 the Gemini Maunakea sky models, and Keck's measured detector values. The
-first instrument is **Keck/MOSFIRE, J and J2 long-slit spectroscopy**.
+first instrument is **Keck/MOSFIRE long-slit spectroscopy: J and J2, and now H**
+(the [J-band report](results.md) and the [H-band report](results_H.md)).
 
 The calculator is a Python library with one JSON-in, JSON-out call,
 `keck_etcs.etc.compute`, and a command-line wrapper. W. M. Keck Observatory
@@ -28,6 +29,7 @@ api/index
 :maxdepth: 2
 
 results
+results_H
 changes
 citing
 ```

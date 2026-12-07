@@ -2006,3 +2006,45 @@ Session on Claude Opus 5.5.
   not opened as `file://`, because it fetches its JSON and wheels. The K work
   is now committed and pushed (8d21ea1, 4b9ec78), so a laptop pull gets the
   full tree; uncommitted: the `etc_page_check.py` H case.
+
+### 2026-12-07 (Prompt #9: the H-band report, a separate docs page beside the J report)
+
+Session on Claude Opus 5.5.
+
+- **Report:** `reports/Keck_MOSFIRE_H_report_20261207.md`. It follows the J
+  report's sections (summary, data and method, standards, throughput,
+  monitor, validation, XTcalc, predictions, limitations, provenance,
+  milestones) and adds a section on the D61 sky excess. Docs page
+  `docs/results_H.md` (an `{include}`, as `results.md` is for J), listed in
+  the "Calibration and validation" toctree after `results`; `docs/index.md`
+  links both reports. The strict Sphinx build (`-W --keep-going`, as on Read
+  the Docs) passes, with the seven H figures in `_images`. Read the Docs will
+  show the page once `keck-mosfire-other-bands` is active there or merged
+  (that version still returns 404).
+- **`scripts/mosfire/make_report_H.py` (new):** the six `mosfire_H_*.png`
+  figures (era curves with XTcalc; monitor FWHM / flat rate / OH-over-Gemini;
+  sky excess; a copy of the validation figure; XTcalc S/N; the ETC example
+  with the thermal term). It also prints every table: standards, era stats
+  with residual correlations, ETC per era, XTcalc and attribution, monitor,
+  validation, image provenance, and throughput against XTcalc. The J
+  report's scripts are untouched, so the J report stays reproducible. These
+  are the `review_H.png` panels in report form.
+- **Validation rerun on 0.2.11.** The old record was copied first to
+  `20220111/H/validation_S24b_2026-11-03/`. Result: band 0.814, interline
+  0.913 (was 0.812 / 0.909); signal 1.022. File times show the sky-excess
+  curve (00:32Z) was already in the 2026-11-03 run (00:34Z). The prompt-6
+  log's "validation, then curve" order was loose.
+- **Found while building the figures:**
+  - **XTcalc's mirror reflectance is per band**: `KMRef` 0.94 in H (0.89 in
+    J; `compare_xtcalc.STAT`). Copying J's 0.89^2 had made our H curve look
+    equal to XTcalc's. With 0.94^2 it is **9-10 percent below** (0.911 and
+    0.898 in the median), consistent with attribution step 3 (x0.92-0.95).
+    The report states this as an open item.
+  - **Negative monitor OH-flux ratios** (-1.4 to -2.3) on the four nights
+    with 1.45 s standards: the CDS pedestal that `measure_sky_excess.py`
+    already corrects, but `monitor.line_fluxes` does not. Open item: monitor
+    sky values from 1.45 s frames are unusable until it subtracts the
+    reference-pixel pedestal.
+  - H non-linear A0V rows read 0-7 percent *high* (in J they read 24-36
+    percent low).
+- Checks: `check_docs.py` ALL CHECKS PASS; pytest 157 passed.

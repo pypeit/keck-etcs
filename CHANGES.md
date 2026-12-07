@@ -10,6 +10,11 @@ fed it.
 
 ## Code (unreleased, after 0.2.5)
 
+- **H-band report (H prompt 9):** `reports/Keck_MOSFIRE_H_report_20261207.md`,
+  its own docs page `docs/results_H.md` beside the J report; figures and
+  tables from `scripts/mosfire/make_report_H.py` (the J report's scripts are
+  unchanged). The H validation was rerun on 0.2.11 (0.814 / 0.913; the
+  2026-11-03 record kept as `validation_S24b_2026-11-03/`).
 - **K sensfunc parameters and the K pilot preparation (S25b; "Other bands"
   part K prompt 2; D51-D53, D60), version 0.2.11:**
   - `keck_etcs/data/pypeit_par/keck_mosfire_K.sens`: polyorder 4,
