@@ -254,9 +254,19 @@ MONITOR = {
     # the brightest per sub-window is kept (4: the reddest sub-window has none). Rule 3
     # flux from the 0.7" slit. Output keck_etcs/data/mosfire/monitor/monitor_lines_H.ecsv,
     # sha256 041aa1c266bb7b8f4e9fb1ca6dc4eb17d21c1a414f090ad6c5eaa51c073cf7e4.
-    # Y and K: empty until frozen on their reference and pilot nights (parts K, Y).
+    # K frozen in S25b (2026-12-07): select_monitor_lines.py 20121128 20140601 20160108
+    # 20170615 20241224 --band K --nlines 5. Rule 1 counts the 2012-11-28 reference only
+    # (LONGSLIT-3x0.7, OH arcs; the four long2pos_specphot pilot nights are Ne/Ar-calibrated,
+    # 4-7 percent of their identified lines on OH wavelengths); 144 lines at least 100 A inside
+    # 19536-23991 A, 4 pass rules 1-4 (20276.033, 20412.305, 21802.111, 21956.035; rule 3 from
+    # the 0.7" slit, raw peak 3.3k ADU). They pair up in two of the five sub-windows (the red
+    # half, thermal and water, has none), so rule 5 keeps 2. Output
+    # keck_etcs/data/mosfire/monitor/monitor_lines_K.ecsv, sha256
+    # c75dacd8c69044ea5b9b4b29029ea5b6ee41cd308aab996e0be2cbac0afb2fce.
+    # Y: empty until frozen on its reference and pilot nights (part Y).
     'monitor_lines': {'OH': {'J2': (11591.847, 11788.495, 12229.206, 12287.158), 'J': (),
-                             'Y': (), 'H': (15240.788, 15654.833, 16234.899, 16903.502), 'K': ()}},
+                             'Y': (), 'H': (15240.788, 15654.833, 16234.899, 16903.502),
+                             'K': (20412.305, 21956.035)}},
     'monitor_lines_status': 'frozen',
     # K sky continuum (9.6, D60; S25a): the between-line floor per 100 A over 2.30-2.40 um, where the thermal
     # term dominates (10-20x the Gemini continuum), the input of the per-night eps_eff fit

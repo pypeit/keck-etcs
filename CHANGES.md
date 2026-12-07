@@ -10,6 +10,21 @@ fed it.
 
 ## Code (unreleased, after 0.2.5)
 
+- **K pilot (S25b part 2, K prompt 2), for image 0.2.12:**
+  - `reduce_standard.specphot_select`: the long2pos_specphot reference FWHM
+    is the S/N-weighted median of the plausible objects (was the plain
+    median, which faint broad residuals pulled to 2x the star's FWHM on
+    2017-06-15 K: `no trace`). `replay_specphot_selection.py` replays both
+    rules on every stored manifest (53; 2 change).
+  - `monitor.thermal_fit`: a night whose continuum frames are all in
+    twilight gets a value-less `thermal_eps_eff` night row flagged
+    `twilight` (was no row).
+  - K monitor lines frozen: 20412.305 and 21956.035 A
+    (`monitor/monitor_lines_K.ecsv`).
+  - `standards.ecsv` +5 K rows (2012-11-28 reference and the four pilot
+    nights); `calib_monitor.ecsv` +1105 K rows.
+  - `scripts/mosfire/specphot_frame_census.py` (new): where the star is,
+    and how bright, in each long2pos_specphot standard frame.
 - **H-band report (H prompt 9):** `reports/Keck_MOSFIRE_H_report_20261207.md`,
   its own docs page `docs/results_H.md` beside the J report; figures and
   tables from `scripts/mosfire/make_report_H.py` (the J report's scripts are

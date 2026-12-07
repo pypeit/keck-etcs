@@ -660,3 +660,150 @@ from the clean commit `412c2ca`.
   sync, verify the 0.2.11 digest and pin `5cb039c` in each
   `run_manifest.json`, harvest, merge, freeze the K monitor lines, and
   write prompt 2 part 2.
+
+### 2026-12-07 (Prompt #2 / S25b, part 2: K pilot run, verified, merged; K monitor lines frozen; eps_eff against TUBETEMP; a selection fix for 0.2.12)
+
+Session on Claude Opus 5.5. The K pilot (`nights_pilot_K.csv`) ran on image
+**0.2.11**, digest
+`sha256:fe594ac0db341598d9ad3ef25c396033da8b90b5b5dbdc53848ddab2aa721932`,
+PypeIt pin **`5cb039c`** (`etc-fixes`, K-7), keck_etcs `412c2ca`: 3 nights
+succeeded, 2017-06-15 failed with `no trace` (exit 13). Pod logs are in
+`$KECK_ETCS_DATA/runs/keck-etcs-nights/logs/20261207_pilot_K_index{0..3}.log`.
+
+**The 2017-06-15 failure and the fix.** HD 133772 (HIP 73939) is in the 4"
+bars in frames 0385 and 0388 (FWHM 2.2-2.3 px, S/N about 200). But the
+long2pos_specphot plausibility cut (0.5-2x the median FWHM) used a plain
+median of 4.86 px, pulled up by faint broad residuals, and dropped the
+star. `reduce_standard.specphot_select` (new, factored out of the driver)
+now takes the **S/N-weighted median**. Test:
+`test_driver_specphot_select_sharp_star_among_broad_residuals`.
+`scripts/mosfire/replay_specphot_selection.py` (new) replays both rules on
+the 53 stored manifests with a specphot block. 2 change: 2017-06-15 K
+(0 -> 2 frames) and 2016-05-30 H (a clouded, gate-failed night, +1 frame).
+Local rerun (`run_night_local.sh nights_pilot_K.csv 3 --monitor`, image
+0.2.11, working tree mounted): success, gates PASS, 379 s. The pod
+products are parked as `20170615/K_pod_0.2.11_failed`. Note: the local
+manifest records keck_etcs `412c2ca` with `keck_etcs_git_dirty` None,
+although the mounted tree was uncommitted. The local runner does not see
+the working tree's state. This row is to be replaced by the pod rerun on
+0.2.12 (the bucket still has `no trace`).
+
+**Verify.** `nautilus/verify_nights.py 20140601 20241224 20160108 --band K
+--digest sha256:fe594ac0... --pin 5cb039c...`: ALL OK. Digest and pin
+match; every product matches its sha256; the harvest rows exist.
+`status_table.py` (bucket): the three nights `success`, 0.2.11/`5cb039c`,
+gates True; 2017-06-15 K `no trace` until 0.2.12.
+`verify_monitor.py` is J-only (it checks the S13 LSF rows) and was not
+used, as in the H pilot.
+
+**Status table:**
+
+| Night | Standard | Run | Gates | Wall [s] | Peak [GiB] | Frames in 4" bars | thru_median | thru_common | zp_mid | Flag |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 20121128 | HIP 17971 (A0V, ref.) | local (prompt 1) | PASS | | | 0.7" slit | | 0.235 | 19.136 | pwv_extrapolated, narrow |
+| 20140601 | Feige 110 (WD) | pod 0.2.11 | PASS | 612 | 7.3 | 2 | 0.292 | 0.3115 | 19.416 | ok |
+| 20160108 | HD 111744 (A0V) | pod 0.2.11 | PASS | 923 | **15.2** | 1 | 0.236 | 0.252 | 19.208 | ok |
+| 20170615 | HD 133772 (A0V) | local 0.2.11 + fix | PASS | 379 | | 2 | 0.292 | 0.3121 | 19.427 | excluded_nonlinear |
+| 20241224 | HD 79108 (A0V) | pod 0.2.11 | PASS | 918 | 8.5 | 2 | 0.291 | 0.3114 | 19.428 | pwv_extrapolated |
+
+- **A0V against WD:** the A0V K zero point (HD 79108, 0.3114) agrees with
+  Feige 110 (0.3115) within 0.1 percent, so D51 (A0V model scaled to 2MASS
+  Ks) holds in K, well inside 20 percent.
+- **2017-06-15 is nonlinear:** `check_std_peaks.py --band K` gives a raw
+  p99.9 of 40.0k and 40.7k ADU (limit 26k), so the harvest flags it
+  `excluded_nonlinear` and it stays out of the era products. Its 0.312
+  still agrees with the others. The other nights peak at 5.9-12.3k.
+- **2016-01-08 is 19 percent low because of pointing, not throughput.**
+  `scripts/mosfire/specphot_frame_census.py` (new; sky-subtracted spatial
+  profiles of each standard frame) shows the star **absent** from frames
+  0569-0571 (peak/noise below 11; no star in any bar) and barely present
+  in 0574 (1 percent of 0572's flux). The telescope put the star in the
+  bars along the slit, but across the slit width it was outside for 4 of 6
+  frames. The one frame used (0572) may be partly off its 4" bar too:
+  0572/0573 (4" over 0.7") = 2.5, against 1.7 on 2014-06-01. Twilight (Sun
+  above -18 deg, 06:22 HST) rules out clouds as the only cause. The gates
+  pass it (one 4" frame suffices). The 3-MAD rule in `combine_throughput`
+  should exclude it at prompt 3. A gate of at least 2 wide frames would
+  have caught it; that is a question for prompt 3.
+- **Memory:** 2016-01-08 peaked at 15.2 GiB of the night Job's 16 Gi limit
+  (95 percent; 77 raw files). Raise the request/limit (e.g. 20Gi) before
+  K batch 1, or expect OOM retries.
+
+**K monitor lines frozen.** `select_monitor_lines.py 20121128 20140601
+20160108 20170615 20241224 --band K --nlines 5`. The four pilot nights are
+Ne/Ar-calibrated (4-7 percent of identified lines on OH wavelengths) and
+are left out of rule 1; the 2012-11-28 reference decides it. Their on-sky
+frames carry the measured OH lines, and their line-width rows come from
+the Ne/Ar arcs (`line_lists`). Results:
+- 144 OH_R24000 lines at least 100 A inside 19536-23991 A;
+- rule 1: 15, rule 2: 23, rule 4: 113; all three: 4 (20276.033,
+  20412.305, 21802.111, 21956.035; 0.7" raw peak 3.3k ADU, all pass
+  rule 3);
+- the 4 pair up in sub-windows 1 and 3 (the red half, thermal and water,
+  has none), so rule 5 keeps **2: 20412.305 and 21956.035 A**.
+
+File `keck_etcs/data/mosfire/monitor/monitor_lines_K.ecsv`, sha256
+`c75dacd8c69044ea5b9b4b29029ea5b6ee41cd308aab996e0be2cbac0afb2fce`.
+`MONITOR['monitor_lines']['OH']['K']` is set, and `test_mosfire_config`
+checks it. If 2 lines are too few for the sky_scale, the other two passing
+lines are an option for the user (a departure from rule 5).
+
+**Thermal term.** `monitor.thermal_fit` wrote no row at all when every
+continuum frame was in twilight (2014-06-01 at 04:30 HST, 2016-01-08 at
+06:22 HST). It now writes a value-less night row flagged `twilight` (with
+TUBETEMP), parallel to K-8's `noise_limited`. Test:
+`test_thermal_fit_all_twilight_night_row`. Monitor rerun locally
+(`harvest_sens.py monitor DATE --band K`) on the five nights: 182-241
+rows, 0 `monitor_failed`. `list_thermal_monitor.py`: every night has
+`tube_temp_C` on all rows, 40-60 `sky_continuum` rows and a night
+`thermal_eps_eff` row:
+
+| Night | eps_eff | err | TUBETEMP [C] | fit resid | frames | flag |
+|---|---|---|---|---|---|---|
+| 20121128 | 0.209 | 0.058 | 1.59 | 0.121 | 4 | ok |
+| 20140601 | - | - | -1.65 | - | 0 | twilight |
+| 20160108 | - | - | 0.76 | - | 0 | twilight |
+| 20170615 | 0.179 | 0.053 | 1.69 | 0.295 | 6 | ok |
+| 20241224 | - | - | 0.24 | - | 0 | noise_limited (1.45 s frames, K-8) |
+
+Two fitted values (0.21, 0.18) at almost the same TUBETEMP (1.6-1.7 C), so
+there is no lever on a T correlation yet (D60); batch 1's night frames are
+needed. Both agree within their errors.
+
+**Merge.** `harvest_sens.py --merge` of the five K harvests:
+`standards.ecsv` 55 -> 60 rows (the 55 existing rows are unchanged, column
+by column against HEAD), five curves `throughput/standards/*_K.ecsv`;
+`calib_monitor.ecsv` 8858 -> 9963 rows (+1105 K; every J and H row of
+these nights kept); `index.yaml` updated by the merge.
+
+**Checks.** `pytest keck_etcs/tests`: 159 passed (`test_harvest`'s table
+test now expects the K nodes 20500/21500/23000 and window 19800-23700).
+`check_docs.py`: ALL CHECKS PASS. `verify_harvest.py`: **FAIL**, but not
+on the K rows: both failures predate this work.
+(a) The 17 H curves' `meta['row']['thru_curve_file']` still has the
+pre-suffix name (`Feige110_20140601.ecsv` against the table's
+`..._H.ecsv`), already so at HEAD.
+(b) `job_name` is blank on locally reduced rows (the two 2012-11-28
+references).
+Not fixed here: (a) is a one-off rewrite of the 17 curve metas, (b) a rule
+change for local rows. Say if you want either.
+
+**Next (for the user):**
+1. Commit (the selection fix, the twilight row, the K lines, the merged
+   tables, the new scripts, this log).
+2. Raise the night Job's memory to 20Gi (or tell me to) and build/push
+   **0.2.12** (the selection fix is in `reduce_standard.py`, which the pod
+   runs from the image).
+3. Then prompt 3 (S25c): K batch 1 on 0.2.12. It reruns 2017-06-15 (`no
+   trace` on the bucket) and replaces the local row.
+
+**Learned about the repository:**
+- Rule 5 of the monitor-line selection (one line per equal sub-window) is
+  harsh in K: the passing OH lines cluster blueward of 2.2 um.
+- Dawn standards are common in K. The thermal fit's twilight exclusion
+  needs its own night row, or the night looks unprocessed.
+- `run_night_local.sh` records the image's keck_etcs SHA even when the
+  mounted working tree is dirty.
+- `status_table.py` and `verify_nights.py` live in `nautilus/`, not
+  `scripts/`. `verify_nights.py` takes `--band`. `verify_monitor.py` is
+  J-only.

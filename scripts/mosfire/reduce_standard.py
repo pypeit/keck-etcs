@@ -324,6 +324,49 @@ def slitedges_block(rec):
     return ''.join(f"    {key} = {'; '.join(rec[key])}\n" for key in ('rm_slits', 'add_slits') if rec.get(key))
 
 
+def weighted_median(values, weights):
+    """Median of ``values`` with non-negative ``weights`` (the value at half the cumulative weight)."""
+    v, w = np.asarray(values, float), np.clip(np.asarray(weights, float), 0, None)
+    if v.size == 0 or not np.isfinite(w).all() or w.sum() <= 0:
+        return float(np.median(v)) if v.size else None
+    o = np.argsort(v)
+    c = np.cumsum(w[o])
+    return float(v[o][np.searchsorted(c, 0.5 * c[-1])])
+
+
+def specphot_select(objects, wide, rms, rms_max=None):
+    """Choose the long2pos_specphot standard frames whose star sits in a 4.0" bar.
+
+    ``objects``: the manifest's object rows (``frame``, ``frametype``, ``sign``, ``slit``, ``fwhm_pix``,
+    ``s2n``); ``wide``: the 4.0" bar slit ids; ``rms``: wavelength RMS (pix) per slit id. Sets
+    ``wide_slit`` and ``specphot_use`` on every object; returns ``(wide_frames, reference_fwhm_pix)``.
+
+    A frame counts when its brightest plausible object is in a 4.0" bar whose wavelength solution is
+    within ``rms_max`` (SPECPHOT_RMS_PIX). Plausible means a positive standard object whose FWHM is
+    within 0.5-2x the night's reference FWHM: sky-subtraction artefacts (2014-06-01 H frame 0357,
+    12 px wide) are not the star. The reference is the **S/N-weighted** median FWHM of those
+    objects (K prompt 3): on 2017-06-15 K the star in the 4.0" bars is 2.2-2.3 px at S/N 200
+    (0.4" seeing) while three faint nod residuals of 4.9-5.2 px at S/N 8-16 set the plain median
+    to 4.9 px, and the 0.5x cut threw the star out.
+    """
+    rms_max = SPECPHOT_RMS_PIX if rms_max is None else rms_max
+    for o in objects:
+        o['wide_slit'] = o['slit'] in wide
+    cand = [o for o in objects if 'standard' in o['frametype'] and o['sign'] == 'positive'
+            and o['fwhm_pix'] is not None]
+    med = weighted_median([o['fwhm_pix'] for o in cand], [o['s2n'] or 0 for o in cand]) if cand else None
+    best = {}
+    for o in cand:
+        if not (0.5 * med <= o['fwhm_pix'] <= 2.0 * med):
+            continue
+        if o['frame'] not in best or (o['s2n'] or 0) > (best[o['frame']]['s2n'] or 0):
+            best[o['frame']] = o
+    for o in objects:
+        o['specphot_use'] = bool(o['wide_slit'] and best.get(o['frame']) is o
+                                 and rms.get(o['slit']) is not None and rms[o['slit']] < rms_max)
+    return sorted(o['frame'] for o in objects if o['specphot_use']), med
+
+
 def specphot_wide_slits(raw_file, wave_rows):
     """The 4.0" bars of a long2pos_specphot reduction (``spat_id`` of the traced slits).
 
@@ -999,29 +1042,11 @@ def main(args):
             # the dither moves the star between the bars: only frames with the star in a 4.0" bar
             # measure the throughput (2017: YOFFSET 0; 2014 align mask: YOFFSET +-14)
             sp = specphot_wide_slits(raw / sorted(std_files)[0], manifest['wave_qa'])
-            for o in manifest['objects']:
-                o['wide_slit'] = o['slit'] in sp['wide']
-            # a frame counts when its brightest object is in a 4.0" bar (2017-06-15: the B frames have
-            # the star in a 0.7" bar and a faint nod residual, S/N 11-15, in the 4.0" bar). Objects
-            # whose FWHM is outside 0.5-2x the night's median are sky-subtraction artefacts, not the
-            # star (2014-06-01 frame 0357: seven objects, the brightest 12 pix wide in a 4.0" bar)
-            # and are not candidates. A 4.0" bar counts only with a wavelength solution within
-            # SPECPHOT_RMS_PIX (the posB bar has no 0.7" neighbors to calibrate it from).
-            cand = [o for o in manifest['objects'] if 'standard' in o['frametype'] and o['sign'] == 'positive'
-                    and o['fwhm_pix'] is not None]
-            med = float(np.median([o['fwhm_pix'] for o in cand])) if cand else None
+            # a frame counts when its brightest plausible object is in a 4.0" bar with a good
+            # wavelength solution (2017-06-15: the B frames have the star in a 0.7" bar and a faint
+            # nod residual in the 4.0" bar); see specphot_select
             rms = {w['slit']: w['rms_pix'] for w in manifest['wave_qa']}
-            best = {}
-            for o in cand:
-                if not (0.5 * med <= o['fwhm_pix'] <= 2.0 * med):
-                    continue
-                if o['frame'] not in best or (o['s2n'] or 0) > (best[o['frame']]['s2n'] or 0):
-                    best[o['frame']] = o
-            for o in manifest['objects']:
-                o['specphot_use'] = bool(o['wide_slit'] and best.get(o['frame']) is o
-                                         and rms.get(o['slit']) is not None
-                                         and rms[o['slit']] < SPECPHOT_RMS_PIX)
-            wide_frames = sorted(o['frame'] for o in manifest['objects'] if o['specphot_use'])
+            wide_frames, med = specphot_select(manifest['objects'], sp['wide'], rms)
             sp['standard_frames_wide'] = wide_frames
             sp['fwhm_median_pix'] = med
             sp['standard_frames_without_objects'] = miss_std

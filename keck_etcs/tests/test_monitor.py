@@ -55,6 +55,12 @@ def test_mosfire_config():
     from keck_etcs.instruments.base import DATA_DIR
     t = Table.read(DATA_DIR / 'mosfire' / 'monitor' / 'monitor_lines_H.ecsv', format='ascii.ecsv')
     assert tuple(t.meta['chosen']) == h and t.meta['band'] == 'H'
+    # K frozen in S25b (K prompt 2): two OH lines, the file's chosen list
+    k = cfg['monitor_lines']['OH']['K']
+    lo, hi = cfg['band_windows']['K']
+    assert len(k) == 2 and all(lo + 100 < w < hi - 100 for w in k)
+    t = Table.read(DATA_DIR / 'mosfire' / 'monitor' / 'monitor_lines_K.ecsv', format='ascii.ecsv')
+    assert tuple(t.meta['chosen']) == k and t.meta['band'] == 'K'
     assert cfg['monitor_lines_status'] == 'frozen'
     with pytest.raises(KeyError):
         mc.get_config('keck_lris_red')
@@ -121,3 +127,18 @@ def test_thermal_fit_leaves_out_noise_limited_frames():
     night = [r for r in out if r['frame'] == 'night'][0]
     assert night['value'] is None and 'noise_limited' in night['flag']
     assert not [r for r in out if r['metric'] == 'thermal_fit_resid']
+
+
+def test_thermal_fit_all_twilight_night_row():
+    """K prompt 2: standards taken at dawn (every continuum frame in twilight) give no fit, only a value-less
+    night row flagged twilight with the night's TUBETEMP (2014-06-01, 2016-01-08)."""
+    cfg = mc.get_config('keck_mosfire')
+    rows = [mo.row(metric='sky_continuum_above', frame=f, wave_A=w, err=0.5, value=3.0, tube_temp_C=t,
+                   flag='twilight,err=gemini_model')
+            for f, t in (('a.fits', 1.0), ('b.fits', 2.0)) for w in np.arange(23050.0, 24000.0, 100.0)]
+    out = mo.thermal_fit(rows, 'K', 'n', cfg)
+    assert len(out) == 1
+    night = out[0]
+    assert night['metric'] == 'thermal_eps_eff' and night['frame'] == 'night' and night['value'] is None
+    assert 'twilight' in night['flag'] and night['n'] == 0
+    assert night['tube_temp_C'] == pytest.approx(1.5)

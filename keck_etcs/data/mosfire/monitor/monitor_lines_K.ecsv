@@ -1,0 +1,31 @@
+# %ECSV 1.0
+# ---
+# datatype:
+# - {name: wave, datatype: float64}
+# - {name: amplitude_list, datatype: float64}
+# - {name: frac_identified, datatype: float64}
+# - {name: isolated, datatype: bool}
+# - {name: gemini_trans, datatype: float64}
+# - {name: rule1, datatype: bool}
+# - {name: rule2, datatype: bool}
+# - {name: rule4, datatype: bool}
+# - {name: flux_1arcsec, datatype: float64}
+# - {name: raw_peak_p999, datatype: float64}
+# - {name: rule3, datatype: bool}
+# - {name: chosen, datatype: bool}
+# meta: !!omap
+# - dates: ['20121128', '20140601', '20160108', '20170615', '20241224']
+# - {band: K}
+# - {rules: design 4.9.4}
+# - chosen: [20412.305, 21956.035]
+# - {fwhm_5arcsec_A: 7.888086642599277}
+# - {isolation_slit_arcsec: 1.0}
+# - {dispersion_A_per_pix: 2.185}
+# - {rule1_nights_with_OH_arcs: 1}
+# - {rule3_slit_arcsec: 0.7}
+# schema: astropy-2.0
+wave amplitude_list frac_identified isolated gemini_trans rule1 rule2 rule4 flux_1arcsec raw_peak_p999 rule3 chosen
+20276.033 1420.0 1.0 True 0.9018707610666752 True True True 1506.2885400293462 3349.197000000626 True False
+20412.305 1660.0 1.0 True 0.9331386368325416 True True True 1993.0704894380128 3349.197000000626 True True
+21802.111 856.0 1.0 True 0.9911112569748087 True True True 1160.521473426976 3349.197000000626 True False
+21956.035 1030.0 1.0 True 0.9823304365078608 True True True 1424.6759532909387 3349.197000000626 True True

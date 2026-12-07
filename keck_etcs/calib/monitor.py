@@ -752,7 +752,9 @@ def thermal_fit(rows, band, night, config, T_default_K=275.15, tsys_ratio=None):
     :data:`THERMAL_MIN_SNR` times its floor noise (``floor_sigma`` in the
     row cards) is left out: its row has ``value`` None and flag
     ``noise_limited``. Without any usable frame the night row has ``value``
-    None and flag ``noise_limited`` (short standard exposures only).
+    None and flag ``noise_limited`` (short standard exposures only). When
+    every continuum frame is in twilight, the only row is a value-less
+    night row flagged ``twilight`` (with the night's ``tube_temp_C``).
 
     Returns:
         list: one ``thermal_eps_eff`` row per frame, a night row
@@ -760,9 +762,10 @@ def thermal_fit(rows, band, night, config, T_default_K=275.15, tsys_ratio=None):
         ``thermal_fit_resid`` row; empty without usable rows.
     """
     from keck_etcs.core.sky import planck_photons
-    use = [r for r in rows if r.get('metric') == 'sky_continuum_above' and r.get('value') is not None
-           and r.get('err') is not None and 'twilight' not in str(r.get('flag'))]
-    if not use:
+    cont = [r for r in rows if r.get('metric') == 'sky_continuum_above' and r.get('value') is not None
+            and r.get('err') is not None]
+    use = [r for r in cont if 'twilight' not in str(r.get('flag'))]
+    if not cont:
         return []
     per_frame = {r['frame']: r['tube_temp_C'] for r in rows if r.get('tube_temp_C') is not None
                  and r.get('frame') and r.get('source') != 'thermal'}
@@ -772,6 +775,17 @@ def thermal_fit(rows, band, night, config, T_default_K=275.15, tsys_ratio=None):
         T = float(np.median(tubes)) + 273.15
     else:
         T, flags = float(T_default_K), ['no_tubetemp']
+    if not use:
+        # every continuum frame in twilight (standards taken at dawn or dusk; K prompt 2): no fit, but a
+        # value-less night row says why, as noise_limited does for short frames
+        wl = sorted(float(r['wave_A']) for r in cont)
+        lo, hi = wl[0] - 0.5 * CONTINUUM_BIN_A, wl[-1] + 0.5 * CONTINUUM_BIN_A
+        return [row(night=night, instrument=config['instrument'], metric='thermal_eps_eff', source='thermal',
+                    frame='night', filter=band, wave_A=0.5 * (lo + hi), value=None, unit='', n=0,
+                    tube_temp_C=None if flags else T - 273.15,
+                    cards=json.dumps({'T_K': round(T, 3), 'window_A': [lo, hi],
+                                      'n_twilight_frames': len({r['frame'] for r in cont})}),
+                    flag=','.join(flags + ['T=night_median', 'twilight']))]
     bins = np.array(sorted({float(r['wave_A']) for r in use}))
     P = planck_photons(bins, T)
     frames = sorted({r['frame'] for r in use})

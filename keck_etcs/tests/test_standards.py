@@ -312,3 +312,20 @@ def test_driver_drops_another_stars_koa_standard_frames(driver):
     assert driver.other_star_frames(tbl, koa, std) == {'b.fits'}
     assert driver.other_star_frames(tbl, koa, {'std_class': 'archive', 'ra': None, 'dec': None}) == set()
     assert driver.other_star_frames(tbl, {}, std) == set()
+
+
+def test_driver_specphot_select_sharp_star_among_broad_residuals(driver):
+    """2017-06-15 K (K prompt 3): the star in the 4.0" bars is sharp (2.2-2.3 px, S/N 200) while three
+    faint broad objects (4.9-5.2 px, S/N 8-16) dominate the plain median FWHM; the S/N-weighted
+    reference keeps the star. A 12-px artefact (2014-06-01 H) still fails the 2x cut."""
+    def obj(frame, slit, fwhm, s2n):
+        return {'frame': frame, 'frametype': 'standard', 'sign': 'positive', 'slit': slit,
+                'fwhm_pix': fwhm, 's2n': s2n}
+    objs = [obj('a.fits', 1122, 2.16, 201.6), obj('b.fits', 1166, 4.86, 15.6), obj('c.fits', 1078, 5.21, 12.1),
+            obj('d.fits', 946, 2.31, 207.4), obj('e.fits', 990, 5.04, 7.9), obj('d.fits', 946, 12.0, 50.0)]
+    rms = {s: 0.1 for s in (902, 946, 990, 1034, 1078, 1122, 1166)}
+    frames, ref = driver.specphot_select(objs, [946, 1034, 1122], rms)
+    assert frames == ['a.fits', 'd.fits']
+    assert 2.0 < ref < 2.5
+    assert not objs[-1]['specphot_use']
+    assert driver.weighted_median([1.0, 2.0, 10.0], [1.0, 1.0, 0.0]) in (1.0, 2.0)
