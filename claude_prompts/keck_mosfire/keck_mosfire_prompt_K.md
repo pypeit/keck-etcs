@@ -636,3 +636,27 @@ Session on Claude Opus 5.5. The user committed and pushed the K-7 fix
 - Learned: `build_image.sh` checks the pin against a treeless clone of the
   PypeIt remote, so the pin must be pushed (it is). A dirty keck-etcs tree
   records `<sha>-dirty` in the image: commit before the build.
+
+### 2026-12-07 (Image 0.2.11 pushed and recorded; Job manifests repointed; pilot ready to launch)
+
+Session on Claude Opus 5.5. The user built and pushed
+`gitlab-registry.nrp-nautilus.io/profx/keck-etcs:0.2.11`, digest
+`sha256:fe594ac0db341598d9ad3ef25c396033da8b90b5b5dbdc53848ddab2aa721932`,
+from the clean commit `412c2ca`.
+
+- `check_pypeit_pin.py --image 0.2.11`: PASS. The image's
+  `KECK_ETCS_GIT_SHAS` is `{"pypeit": "5cb039c4ff...", "keck_etcs":
+  "412c2ca"}` (not dirty).
+- `night_job.yaml`, `validate_job.yaml`, `koa_download_job.yaml`: `image:`,
+  the digest comment, `KECK_ETCS_IMAGE` and `KECK_ETCS_IMAGE_DIGEST` now
+  point at 0.2.11. Both Jobs are still at 4 completions
+  (`nights_pilot_K.csv`).
+- `nautilus/README.md` table: the 0.2.11 row is **Current**; 0.2.10's
+  marker is removed.
+- Checks: `check_docs.py` ALL CHECKS PASS (the `pin` failure of the previous
+  entry is cleared); `validate_manifests.py` MANIFESTS OK.
+- Next: the user commits, stages the K reference, and launches the K pilot
+  (download Job, then night Job, both from `nights_pilot_K.csv`). Then I
+  sync, verify the 0.2.11 digest and pin `5cb039c` in each
+  `run_manifest.json`, harvest, merge, freeze the K monitor lines, and
+  write prompt 2 part 2.
