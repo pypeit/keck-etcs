@@ -265,6 +265,10 @@ If so, how do I do so?  I may wish to run it on my laptop, not
 this workstation.
 Use Opus 5.5.  Log your work.
 
+8. Ok, this looks great.  Is it possible for me to run the interactive
+tool on the H-band now?  If so how?  From my laptop.
+Use Opus 5.5.  Log your work.
+
 ## Q&A
 
 Please answer with ">A." lines before prompt 1 is run (a default is
