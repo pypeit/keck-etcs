@@ -241,6 +241,8 @@ Raised by prompt 2 (S25b):
   pilot need not wait). (b) Fix it now, before the pilot: a pin move and
   a PypeIt commit before the 0.2.11 build. (c) Leave it, and drop the
   line from the `.sens` file.
+>A. Yes, fix it on the `etc-fixes` branch. I am on that now
+
 - **K-8. eps_eff on nights with only short standard frames.** A 1.45 s
   CDS frame cannot measure the 2.30-2.40 um continuum: the thermal term
   at the defaults is 1-2x the floor noise, and the fitted eps_eff comes out
@@ -255,6 +257,7 @@ Raised by prompt 2 (S25b):
   option for up to 4 long (>= 60 s) narrow-slit K frames of the night,
   with their own mask's flats, used only by the monitor (recommended). (b)
   Add that download option now, before the pilot.
+>A. Go with (a)
 
 ## Logging
 
