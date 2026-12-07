@@ -15,7 +15,16 @@ fed it.
   - `keck_etcs/data/pypeit_par/keck_mosfire_K.sens`: polyorder 4,
     tell_npca 3 (the D53 test on HIP 17971 2012-11-28 and HD 79108
     2024-12-24; tables in the header), `hydrogen_mask_wid = 30.0` for Br
-    gamma (inert at the pin: PypeIt's IR fit masks +-10 A; Q&A K-7).
+    gamma (Q&A K-7: inert up to pin `54e68d7`, where PypeIt's IR fit masked
+    +-10 A; in effect from image 0.2.11).
+  - **PypeIt pin moved to `etc-fixes` `5cb039c`** (K-7): `IRSensFunc` passes
+    `hydrogen_mask_wid` to `telluric.sensfunc_telluric` (test
+    `test_sensfunc_ir_hydrogen.py`). Only K sets the width; H, J and Y keep
+    the default 10 A and are unchanged.
+  - `make_night_manifest.py`: a named batch with `--band` keeps the pilot's
+    row for a night the pilot covers (one star per prefix);
+    `nights_batch1_K.csv` (55 nights) and `nights_validation_K.csv` (2
+    nights). `scripts/etc_page_check.py` case 4 (H in the browser).
   - `scripts/mosfire/reduce_standard.py`: KOA `standard` frames more than
     60" from the night manifest's standard are left out
     (`other_star_frames`; the shared `raw/` of 2024-12-24 held HD 21875's K

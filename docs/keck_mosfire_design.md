@@ -649,7 +649,11 @@ MOSFIRE fix found in reduction:
   ASCII tables tolerantly (every frame of 2016-01-06 has the table bytes
   shifted one 80-byte card into the data block, so `long2pos_bar_widths`
   and the bar carve saw blank or zero bar numbers); used by
-  `long2pos_bar_widths` and `get_slitmask`.
+  `long2pos_bar_widths` and `get_slitmask`;
+- `5cb039c` (0.2.11, S25c; Q&A K-7): `IRSensFunc.compute_zeropoint`
+  passes `hydrogen_mask_wid` to `telluric.sensfunc_telluric`, which had
+  masked +-10 A around hydrogen lines whatever the parameter said; only
+  `keck_mosfire_K.sens` sets it (30 A, Br gamma).
 
 Image 0.2.10 is current. `nautilus/README.md` has every tag
 with its digest, keck-etcs commit and pin. The `--allow-branch` flag

@@ -38,11 +38,12 @@
 # an off-centre 4" bar's 300 A beyond the half-maximum pull every order off by 10-30 percent
 # inside the window) and [[IR]] resln_guess from the LSF rule at the effective slit width with
 # resln_frac_bounds 0.4-1.5 (PypeIt's sampling guess and 0.6-1.4 bounds pin a wide-bar fit).
-# No hydrogen-line mask: PypeIt's IR algorithm (telluric.sensfunc_telluric) does not use
-# hydrogen_mask_wid (only the UVIS algorithm does), and the S23d check on HIP 17971
+# No hydrogen_mask_wid here: PypeIt's default (+-10 A) applies. Up to pin 54e68d7 the IR algorithm
+# ignored the parameter and masked +-10 A anyway (Q&A K-7, fixed on etc-fixes 2026-12-07), so the
+# fix leaves H unchanged. The S23d check on HIP 17971
 # (scripts/mosfire/brackett_mask_check.py) found the Vega model's Brackett lines leave no
 # residual at R ~ 3000 (data-minus-fit rms at Br10-18 0.019 mag against 0.018 mag in the
-# continuum), so D52's 30 A mask is moot here. The A0V model is scaled to the star's 2MASS H
+# continuum), so D52's 30 A mask is not needed here. The A0V model is scaled to the star's 2MASS H
 # (D51; build_sensfunc.py adds star_type/star_mag per night).
 [sensfunc]
   algorithm = IR

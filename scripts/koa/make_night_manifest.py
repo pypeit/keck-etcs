@@ -62,6 +62,9 @@ Y docs reuse it) applies the band's rules (:func:`select_pilot_band`),
    comparison in one era);
 5. a usable wide-slit night in era 2025-04.. (none in H).
 
+A named batch with ``--band`` keeps the pilot's row (``nights_pilot_<band>.csv``) for a night the
+pilot covers, so one prefix never gets two stars.
+
 ``batch1`` (KOA prompt 2): every reducible public wide-slit night, then
 reducible Hennawi/Yang/Wang nights, up to 20 nights, 2022-04-09 excluded.
 
@@ -107,6 +110,30 @@ def best(rows):
 
 def rank(rows):
     return sorted(rows, key=lambda r: (-int(r['n_flats']), -int(r['n_lamp_arcs']), -int(r['night'])))
+
+
+def keep_pilot_rows(rows, band):
+    """A named batch keeps the pilot's row for a (night, band) the pilot covers (K prompt 3).
+
+    ``best()`` picks the standard with the most frames, which need not be the pilot's: on 2024-12-24 in
+    K it is HD 21875 (12 frames), while the pilot reduced HD 79108 (the D53 night). Both rows write
+    ``mosfire/<night>/<band>``; the pod skips a night done on the bucket, but after a failed pilot the
+    batch would reduce another star into the same prefix. Taking the pilot row keeps one star per prefix.
+    """
+    if not band:
+        return rows
+    pilot = OUTDIR / f'nights_pilot_{band}.csv'
+    if not pilot.exists():
+        return rows
+    prow = {(r['night'], r['band']): r for r in csv.DictReader(open(pilot))}
+    out = []
+    for r in rows:
+        p = prow.get((str(r['night']), str(r['band'])))
+        if p is not None and p['standard'] != r['standard']:
+            print(f"  {r['night']} {r['band']}: pilot row kept ({p['standard']}) instead of {r['standard']}")
+            r = {**r, **{k: v for k, v in p.items() if k in r}}
+        out.append(r)
+    return out
 
 
 def manifest_row(r, spec2d=0, notes=None):
@@ -309,6 +336,7 @@ def main(batch, nights=None, era=None, usable_wide=False, band=None):
         for r in sub:
             by_night.setdefault((str(r['night']), str(r['filter'])), []).append(r)
         rows = [manifest_row(best(v)) for _, v in sorted(by_night.items())]
+        rows = keep_pilot_rows(rows, band)
     path = write(rows, OUTDIR / f'nights_{batch}.csv')
     probs, n = check(path)
     print(f'wrote {path.relative_to(REPO)}: {n} night(s)')
