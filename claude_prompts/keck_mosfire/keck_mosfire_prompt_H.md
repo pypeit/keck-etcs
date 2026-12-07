@@ -258,6 +258,13 @@ the final release step S27.
    `check_docs.py` passes. Log your work, batch by batch, then the
    product, the curve, the validation and the 9.8 checklist lines for H.
 
+7. I had stepped away from this project for awhile.  Please examine 
+the Repo and the related files on disk and tell me where it stands.
+Are we ready for me to examine the results for the H-band?
+If so, how do I do so?  I may wish to run it on my laptop, not
+this workstation.
+Use Opus 5.5.  Log your work.
+
 ## Q&A
 
 Please answer with ">A." lines before prompt 1 is run (a default is
