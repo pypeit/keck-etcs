@@ -65,7 +65,7 @@ metadata:
   labels: {app: keck-etcs, role: night}
 spec:
   completionMode: Indexed
-  completions: 4             # = rows in the manifest CSV (4: nights_pilot_K.csv, plan S25b; 35 for nights_batch1_H.csv)
+  completions: 55            # = rows in the manifest CSV (55: nights_batch1_K.csv, plan S25c; 4 for nights_pilot_K.csv, 35 for nights_batch1_H.csv)
   parallelism: 4             # raise only after the pilot measures rate and memory
   backoffLimitPerIndex: 1    # one retry per night for infrastructure failures (exit 1, OOM)
   podFailurePolicy:

@@ -259,6 +259,27 @@ Raised by prompt 2 (S25b):
   Add that download option now, before the pilot.
 >A. Go with (a)
 
+Raised by prompt 2 part 2 (S25b; none blocks batch 1, which runs on the
+proposed defaults):
+
+- **K-9. A long2pos_specphot night with one usable 4" frame.** 2016-01-08
+  (HD 111744) reads 19 percent low: the star is off the slit in 4 of 6
+  frames (`specphot_frame_census.py`), and the one frame used may be
+  partly off. The gates pass it. (a) No new gate: rely on the 3-MAD rule
+  in `combine_throughput.py`, and report the single-frame nights in the
+  batch log (recommended: a post-hoc rule, no rerun; one good frame is
+  usually fine). (b) Flag rows with fewer than 2 wide frames
+  (`single_frame`) and leave them out of the combine.
+- **K-10. Two K monitor lines.** Rule 5 keeps 20412.305 and 21956.035 A.
+  Four lines pass rules 1-4, but they pair up in two sub-windows. (a) Keep
+  the 2 by the rule (recommended: frozen by the documented rule; the
+  sky_scale median is over frames as well as lines). (b) Take all 4.
+- **K-11. The pre-existing `verify_harvest.py` failures.** (1) 17 H curve
+  files keep the pre-suffix `thru_curve_file` in `meta['row']`; (2)
+  `job_name` is blank on locally reduced rows. (a) Rewrite the 17 metas
+  once (a data-only change, no numbers move), and let local rows carry
+  `job_name = local` (recommended). (b) Leave them.
+
 ## Logging
 
 The "Logs" section will record Claude's work. Please use the following
@@ -844,3 +865,42 @@ from the clean commit `f595fc5`.
   MANIFESTS OK.
 - Next: the user commits; then prompt 3 (S25c, K batch 1 on 0.2.12,
   which reruns 2017-06-15 K).
+
+### 2026-12-07 (Prompt #3 / S25c, part 1: K batch 1 prepared on image 0.2.12; launch waits for the user)
+
+Session on Claude Opus 5.5. Answers checked: K-1 to K-8 are answered and
+applied. Prompt 2 part 2 left three questions in its log with no
+answer. They are now in the Q&A as **K-9** (single-frame
+long2pos_specphot nights), **K-10** (2 or 4 K monitor lines) and **K-11**
+(the pre-existing `verify_harvest.py` failures), each with a proposed
+default. None blocks batch 1: K-9 (a) and K-10 (a) change nothing before
+the combine, and K-11 is data-only.
+
+- **Manifest.** `make_night_manifest.py batch1_K --band K --usable-wide`
+  regenerates `nights_batch1_K.csv` byte-identical: 55 nights, 2014-02-13
+  to 2024-12-30, with the pilot rows kept (`keep_pilot_rows`). The pod
+  skips a night only when its bucket `run_manifest.json` has `status`
+  success and passed gates. So 20140601, 20160108 and 20241224 skip, and
+  **20170615 reruns** on 0.2.12 (`no trace` on the bucket), replacing the
+  local row of part 2. That leaves 52 nights to reduce.
+- **Jobs.** `koa_download_job.yaml` and `night_job.yaml`: `completions:
+  55`. Parallelism stays at 2 (KOA) and 4 (nights, at 20Gi each). Image
+  0.2.12 (`sha256:24e1d2a7...`, pin `5cb039c`, keck_etcs `f595fc5`).
+  `validate_manifests.py`: MANIFESTS OK.
+- **Expected.** About 15 min and 7-15 GiB per night, so 52 nights at 4 in
+  parallel take about 3-4 h of reduction after the downloads.
+
+**For the user (outward steps), in order:**
+1. Commit (the Job completions, the Q&A, this log).
+2. Optional (README section 6 step 1; the H batches skipped it): copy the
+   manifest to `$KECK_ETCS_DATA/manifests/` and run `s3_sync.py push
+   manifests`.
+3. The download (README section 6, step 2): the ConfigMap
+   `keck-etcs-koa-nights` from `nights_batch1_K.csv`, then delete and
+   apply `koa_download_job.yaml`. Then `download_mosfire_night.py
+   --collect keck-etcs-koa-download --to-s3`.
+4. The reduction (step 3): the ConfigMap `keck-etcs-nights` from
+   `nights_batch1_K.csv`, then delete and apply `night_job.yaml`.
+5. Tell me when it finishes. Then I sync, verify (`verify_nights.py --band
+   K --digest sha256:24e1d2a7... --pin 5cb039c...`), sweep the failures
+   (section 7), back up, harvest and merge, and log batch 1.
