@@ -269,6 +269,11 @@ Use Opus 5.5.  Log your work.
 tool on the H-band now?  If so how?  From my laptop.
 Use Opus 5.5.  Log your work.
 
+9.  Our work on the H-band is complete.  Please create a report on it
+that mirrors the J-band report.  Have it be distinct from the J-band report, i.e. a separate link on the readthedocs site.
+Include figures similar to those in the `review_H.png` file.
+Use Opus 5.5.  Log your work.
+
 ## Q&A
 
 Please answer with ">A." lines before prompt 1 is run (a default is
