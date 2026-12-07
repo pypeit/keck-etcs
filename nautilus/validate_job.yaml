@@ -39,8 +39,8 @@ spec:
       restartPolicy: Never
       containers:
       - name: validate
-        # image 0.2.11, digest sha256:fe594ac0db341598d9ad3ef25c396033da8b90b5b5dbdc53848ddab2aa721932 (PypeIt pin 5cb039c)
-        image: gitlab-registry.nrp-nautilus.io/profx/keck-etcs:0.2.11
+        # image 0.2.12, digest sha256:24e1d2a7bd65089810d6bfac3c3bdec19ab8fe7983b8c7f8db4b5d053e7ef135 (PypeIt pin 5cb039c)
+        image: gitlab-registry.nrp-nautilus.io/profx/keck-etcs:0.2.12
         imagePullPolicy: Always
         env:
         - {name: HOME, value: /root}
@@ -48,8 +48,8 @@ spec:
         - {name: KECK_ETCS_BUCKET, value: keck-etcs}
         - {name: ENDPOINT_URL, value: "http://rook-ceph-rgw-nautiluss3.rook"}
         - {name: KECK_ETCS_DATA, value: /scratch}
-        - {name: KECK_ETCS_IMAGE, value: "gitlab-registry.nrp-nautilus.io/profx/keck-etcs:0.2.11"}
-        - {name: KECK_ETCS_IMAGE_DIGEST, value: "sha256:fe594ac0db341598d9ad3ef25c396033da8b90b5b5dbdc53848ddab2aa721932"}
+        - {name: KECK_ETCS_IMAGE, value: "gitlab-registry.nrp-nautilus.io/profx/keck-etcs:0.2.12"}
+        - {name: KECK_ETCS_IMAGE_DIGEST, value: "sha256:24e1d2a7bd65089810d6bfac3c3bdec19ab8fe7983b8c7f8db4b5d053e7ef135"}
         - {name: OMP_NUM_THREADS, value: "4"}
         - {name: SPEC2D, value: "1"}
         - {name: REPLACE, value: "0"}

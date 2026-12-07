@@ -824,3 +824,23 @@ Session on Claude Opus 5.5. The user committed prompt 2 part 2.
 
 **Learned:** a version bump also has to update the README CLI line and
 `CITATION.cff`, or `check_docs.py` fails.
+
+### 2026-12-07 (Image 0.2.12 pushed and recorded; Job manifests repointed)
+
+Session on Claude Opus 5.5. The user built and pushed
+`gitlab-registry.nrp-nautilus.io/profx/keck-etcs:0.2.12`, digest
+`sha256:24e1d2a7bd65089810d6bfac3c3bdec19ab8fe7983b8c7f8db4b5d053e7ef135`,
+from the clean commit `f595fc5`.
+- `check_pypeit_pin.py --image 0.2.12`: PASS. The image's
+  `KECK_ETCS_GIT_SHAS` is `{"pypeit": "5cb039c4ff...", "keck_etcs":
+  "f595fc5"}` (not dirty).
+- `night_job.yaml`, `validate_job.yaml`, `koa_download_job.yaml`: `image:`,
+  the digest comment, `KECK_ETCS_IMAGE` and `KECK_ETCS_IMAGE_DIGEST` point
+  at 0.2.12. Completions stay at 4 (`nights_pilot_K.csv`) until prompt 3
+  sets the batch.
+- `nautilus/README.md` table: the 0.2.12 row is **Current**; 0.2.11's
+  marker is removed.
+- Checks: `check_docs.py` ALL CHECKS PASS; `validate_manifests.py`
+  MANIFESTS OK.
+- Next: the user commits; then prompt 3 (S25c, K batch 1 on 0.2.12,
+  which reruns 2017-06-15 K).
