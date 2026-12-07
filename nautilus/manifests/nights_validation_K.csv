@@ -1,0 +1,3 @@
+night,instrument,s3_prefix,standard,slit,spec2d,notes,std_class,jmag_2mass,hmag_2mass,kmag_2mass,std_ra,std_dec,filter,band
+20201209,mosfire,mosfire/20201209/K,GD153,LONGSLIT-46x1,1,validation: z7_J0313-1806o; WD calspec DA1.2; K; 2 frames; flats 14; lamp arcs 0; prog U031 Hennawi; era 2017-02..2025-02,WD,,,,194.259675,22.031286,K,K
+20210418,mosfire,mosfire/20210418/K,P330E,LONGSLIT-46x1,1,validation: z7_J1342+0928o; archive calspec G2V; K; 2 frames; flats 20; lamp arcs 0; prog U058 Hennawi; era 2017-02..2025-02,archive,,,,247.890887,30.146222,K,K

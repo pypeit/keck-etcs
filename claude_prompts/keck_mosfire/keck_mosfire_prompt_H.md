@@ -1974,3 +1974,35 @@ the K doc, plus one new script.
   so the shipped curves are consistent with what was tested). There is no
   `2025-04..` H era curve, so the latest era falls back to 2017-2025 with a
   warning.
+
+### 2026-12-07 (Prompt #8: the interactive calculator for H; local build checked, laptop recipe)
+
+Session on Claude Opus 5.5.
+
+- **The page already supports H.** `docs/etc.md` and `docs/_static/etc.js`
+  (S21) fill the Band menu from the `band` enum of
+  `keck_etcs/schema/etc_input.json`, which has listed Y, J, J2, H and K since
+  H prompt 1. The page runs in Pyodide a wheel of the very tree that built
+  the docs (`docs/conf.py`: `pip wheel` plus `fetch_pyodide.py`). So any build
+  from this branch carries the measured H era curves, the H sky excess and
+  the H `.sens` file. I checked the contents of the built wheel.
+- **The published site has no H yet.** Read the Docs serves
+  `keck-mosfire` (HTTP 200: the J-era branch); `keck-mosfire-other-bands` and
+  `latest` return 404. To publish H, the user would have to activate the
+  branch's version on Read the Docs, or merge. That is outward-facing, so it
+  is left to the user.
+- **Local build verified here.** `KECK_ETCS_DOCS_ALLOW_PYPEIT=1 python -m
+  sphinx -b html docs <out>` in `pypeit14b` exits 0 with no Sphinx warnings.
+  It produces `etc.html` and the wheel `keck_etcs-0.2.11`. `etc_config.json`
+  gives calib `mosfire-2026.10, mosfire-2026.10-dev, provisional-xtcalc-2012`
+  and a 49 MB first load. The first build fetches Pyodide 314.0.7 from
+  jsDelivr into `docs/_generated/` (git-ignored); later builds reuse it.
+- **Not verified in a browser.** This workstation has neither Playwright nor
+  node. `scripts/etc_page_check.py` gained case 4: band H at the defaults,
+  with `snr_pixel_median`, `calib_version` and the warnings required equal to
+  CPython's. It runs wherever Playwright is installed.
+- Learned: `conf.py` refuses to build when PypeIt is importable unless
+  `KECK_ETCS_DOCS_ALLOW_PYPEIT=1` is set. The page must be served over http,
+  not opened as `file://`, because it fetches its JSON and wheels. The K work
+  is now committed and pushed (8d21ea1, 4b9ec78), so a laptop pull gets the
+  full tree; uncommitted: the `etc_page_check.py` H case.

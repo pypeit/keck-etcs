@@ -15,6 +15,7 @@ the form and presses "Compute" for three cases, reading ``window.KECK_ETC`` (set
    page shows ``meta.calib_version``;
 2. a 10" slit: the page shows the schema message ("Invalid input: ...") and no result;
 3. J2, 21 AB, 8 frames, ``target_snr`` 5 per resolution element: ``exptime_s`` equals CPython's.
+4. H at the defaults: ``snr_pixel_median``, ``calib_version`` and the warnings equal CPython's.
 
 Also checks that every calculator file (``_static/pyodide/``, ``_static/wheels/``, ``etc_*.json``,
 ``etc.js``, ``etc.css``) came from the site's own host (Q&A S21-2 (b)), and lists any other host the
@@ -129,6 +130,17 @@ def main():
         print(f"3. target {r['inputs']}\n   exptime_s page {a!r}, CPython {b!r} ({r['seconds']:.2f} s) -> "
               f"{'OK' if ok else 'FAIL'}")
         bad += [] if ok else ['target']
+
+        # 4. H band (H prompt 8): the measured H era curve and sky excess reach the browser
+        r, text = run_case(page, {'band': 'H'}, args.timeout)
+        ref = etc.compute(r['inputs'])
+        a, b = r['output']['summary']['snr_pixel_median'], ref['summary']['snr_pixel_median']
+        ok = (abs(a / b - 1) <= 1e-6 and r['output']['meta']['calib_version'] == ref['meta']['calib_version']
+              and r['output']['warnings'] == ref['warnings'])
+        print(f"4. H {r['inputs']}\n   snr_pixel_median page {a!r}, CPython {b!r}; calib "
+              f"{r['output']['meta']['calib_version']}; warnings equal: {r['output']['warnings'] == ref['warnings']}"
+              f" -> {'OK' if ok else 'FAIL'}")
+        bad += [] if ok else ['H']
         browser.close()
     if srv:
         srv.shutdown()

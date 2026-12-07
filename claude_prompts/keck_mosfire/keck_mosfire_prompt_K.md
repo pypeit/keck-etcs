@@ -528,3 +528,135 @@ can be silently inert per algorithm (`hydrogen_mask_wid` under IR). The
 thermal continuum is measurable only on frames of several seconds or more
 through narrow slits; the 1.5-3 s long2pos standards that dominate K
 measure throughput, not the thermal term.
+
+### 2026-12-07 (Prompt #3 / S25c, part 0: BLOCKED, since prompt 2's pilot never ran; K batch-1 and validation manifests prepared; batches keep the pilot's row)
+
+Session on Claude Opus 5.5. Answers read: K-7 (a), the user is fixing
+`hydrogen_mask_wid` in PypeIt `etc-fixes`; K-8 (a), accept `noise_limited`.
+Neither needs code here: K-8 (a) is how `thermal_fit` already behaves since
+prompt 2.
+
+- **State found.** Prompt 2 stopped at "pilot BLOCKED on the 0.2.11 image",
+  and it still is. Image 0.2.11 is not built: the newest local image is
+  0.2.10, the Job manifests and the README's "Current" row say 0.2.10, and
+  the pin is still `54e68d7`. Three of the four pilot nights (20140601,
+  20160108, 20170615) have no K products. 20241224/K holds only prompt 2's
+  local run. The K-7 fix is not yet on `etc-fixes`: `IRSensFunc.compute_zeropoint`
+  (`pypeit/sensfunc.py` ~l. 1016) still omits `hydrogen_mask_wid`, and the
+  checkout is clean at `54e68d7`. S25c needs the batch products for every
+  step (era files, thermal defaults, excess curve, validation), so nothing
+  of S25c proper was run.
+- **Prepared (no cluster contact):**
+  - `make_night_manifest.py batch1_K --band K --usable-wide` writes
+    `nautilus/manifests/nights_batch1_K.csv`: 55 nights, every reducible
+    public wide-slit K night of usable class, 2014-02-13 to 2024-12-30. Feige
+    110 is the only WD; one row (20140213) is a 4" `LONGSLIT-15x4`, the rest
+    `long2pos_specphot`; it includes the four pilot nights, which the pod
+    skips once they are done on the bucket. That is 20 more nights than H's
+    batch 1 (35).
+  - `make_night_manifest.py validation --band K` writes
+    `nights_validation_K.csv`: 2020-12-09 GD153 (WD) for J0313-1806 and
+    2021-04-18 P330E (`archive`, CALSPEC `p330e_stiswfcnic_006` in PypeIt)
+    for J1342+0928. Both are `LONGSLIT-46x1` with `spec2d = 1`, no lamp arcs
+    (OH solution) and no 2MASS magnitudes (not needed for archive or WD
+    models).
+  - **A manifest-level wrong-star trap, fixed.** `best()` picked HD 21875 (12
+    frames) for 2024-12-24, while the pilot reduces HD 79108 (the D53 night).
+    Both write `mosfire/20241224/K`. After a failed pilot the batch would put
+    a second star into that prefix. `keep_pilot_rows()` now makes a named
+    batch with `--band` take the pilot row for any (night, band) the pilot
+    covers. `nights_batch1_H.csv` regenerates byte-identical.
+- **Checks:** `nautilus/validate_manifests.py` MANIFESTS OK; pytest 157
+  passed (the long2pos skip is gone: the checkout is now on `etc-fixes`).
+- **Learned:** the pod's skip-if-done rule protects a pilot night from a
+  batch row only when the pilot succeeded. Night selection must therefore
+  agree across manifests, not only inside one. Both K validation nights,
+  like H's, rest on narrow-slit standards, so they take the narrow path
+  (advisory gate, `--findobj-snr 10`, `--sens-scale era`).
+
+**For the user, in order (outward-facing steps are yours):**
+1. Finish and commit the K-7 fix on `etc-fixes`. Then I move the pin and
+   rerun `check_pypeit_pin.py`, so 0.2.11 is built once with the fix and the
+   pilot and batches share one pin (otherwise the pin moves at the next
+   image, per K-7 (a)).
+2. Commit; `bash nautilus/build_image.sh --push` for 0.2.11; send me the
+   digest (Job manifests and README table).
+3. `stage_reference.py 20121128 --band K --push`; optionally push
+   `mosfire/20241224/raw`.
+4. Go-ahead for the pilot (`nights_pilot_K.csv`: ConfigMaps, download Job,
+   night Job at 4/4). Then the rest of prompt 2 (sync, harvest, merge,
+   freeze the K monitor lines), then batch 1 from `nights_batch1_K.csv`
+   (55 nights, launch confirmed), then the K validation nights.
+
+### 2026-12-07 (K-7 applied in PypeIt `etc-fixes`; the pin move waits for the user's commit)
+
+Session on Claude Opus 5.5. The previous entry assumed the user was writing
+the K-7 fix; they asked me to apply it.
+
+- **PypeIt** (`/home/xavier/Projects/PypeIt/PypeIt`, a symlink to
+  `/mnt/tank/Astronomy/PypeIt/PypeIt`, branch `etc-fixes` at `54e68d7`,
+  uncommitted):
+  - `pypeit/sensfunc.py` `IRSensFunc.compute_zeropoint` now passes
+    `hydrogen_mask_wid=self.par['hydrogen_mask_wid']` to
+    `telluric.sensfunc_telluric`, as `UVISSensFunc` already does. The
+    parameter's default (10 A) equals the function's hard-coded default, so
+    nothing changes for anyone who does not set it, and no spectrograph
+    default sets it.
+  - New test `pypeit/tests/test_sensfunc_ir_hydrogen.py`: monkeypatched
+    `sensfunc_telluric`, widths 10 and 30. It passes with the fix; without
+    it, the `hydrogen_mask_wid` lookup fails.
+- **Here:** comments only. `keck_mosfire_K.sens`: the 30 A takes effect from
+  the first image on a pin with the fix. `keck_mosfire_H.sens`: it sets no
+  width, so the fix leaves H unchanged. pytest 157 passed against the
+  patched checkout.
+- **Next:** the user commits and pushes `etc-fixes`. Then I write the new SHA
+  into `nautilus/pypeit_pin.txt`, run `scripts/check_pypeit_pin.py`, and
+  update the README pin; then image 0.2.11 is built (prompt 3, step 2).
+
+### 2026-12-07 (Pin moved to `etc-fixes` `5cb039c` for image 0.2.11; build handed to the user)
+
+Session on Claude Opus 5.5. The user committed and pushed the K-7 fix
+(`5cb039c4ffce0e81fa77bb02c1f35d5a5b38fcb8` "30Ang fix" on
+`origin/etc-fixes`: `sensfunc.py` +1 line, `test_sensfunc_ir_hydrogen.py`).
+
+- `nautilus/pypeit_pin.txt` is now `5cb039c4ff...`. `check_pypeit_pin.py`:
+  local checkout at the pin, 0 differing files, PASS.
+- Version stays **0.2.11**: prompt 2 bumped it, and no image with that tag
+  was ever built or pushed, so the README's "bump `__version__`" step is
+  already done.
+- Pin recorded in the README's section 4 "Today", in the design's
+  `etc-fixes` commit list, and in the CHANGES.md 0.2.11 entry. That entry
+  also gains the K-7 effect (K only), the batch/pilot row rule, the two K
+  manifests and the H browser case of `etc_page_check.py`.
+- Checks: pytest 157 passed; `validate_manifests.py` MANIFESTS OK;
+  `check_docs.py` FAILED `['pin']` only: "README current image 0.2.10, pin
+  54e68d7; pypeit_pin.txt 5cb039c". That is expected between the pin move
+  and the push. It clears once the 0.2.11 row (digest) is added as
+  **Current** and the three Job manifests point at 0.2.11.
+- Learned: `build_image.sh` checks the pin against a treeless clone of the
+  PypeIt remote, so the pin must be pushed (it is). A dirty keck-etcs tree
+  records `<sha>-dirty` in the image: commit before the build.
+
+### 2026-12-07 (Image 0.2.11 pushed and recorded; Job manifests repointed; pilot ready to launch)
+
+Session on Claude Opus 5.5. The user built and pushed
+`gitlab-registry.nrp-nautilus.io/profx/keck-etcs:0.2.11`, digest
+`sha256:fe594ac0db341598d9ad3ef25c396033da8b90b5b5dbdc53848ddab2aa721932`,
+from the clean commit `412c2ca`.
+
+- `check_pypeit_pin.py --image 0.2.11`: PASS. The image's
+  `KECK_ETCS_GIT_SHAS` is `{"pypeit": "5cb039c4ff...", "keck_etcs":
+  "412c2ca"}` (not dirty).
+- `night_job.yaml`, `validate_job.yaml`, `koa_download_job.yaml`: `image:`,
+  the digest comment, `KECK_ETCS_IMAGE` and `KECK_ETCS_IMAGE_DIGEST` now
+  point at 0.2.11. Both Jobs are still at 4 completions
+  (`nights_pilot_K.csv`).
+- `nautilus/README.md` table: the 0.2.11 row is **Current**; 0.2.10's
+  marker is removed.
+- Checks: `check_docs.py` ALL CHECKS PASS (the `pin` failure of the previous
+  entry is cleared); `validate_manifests.py` MANIFESTS OK.
+- Next: the user commits, stages the K reference, and launches the K pilot
+  (download Job, then night Job, both from `nights_pilot_K.csv`). Then I
+  sync, verify the 0.2.11 digest and pin `5cb039c` in each
+  `run_manifest.json`, harvest, merge, freeze the K monitor lines, and
+  write prompt 2 part 2.
