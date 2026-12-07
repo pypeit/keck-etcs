@@ -43,6 +43,9 @@
 #   => memory 16 Gi stays (peak 11.7 GiB, ratio 1.36); CPU could drop to 2
 #   (not changed yet); parallelism 4 is fine for the 19-night batch 1
 #   (4 x 16 Gi), and a SPEC2D night needs up to 8 GB of scratch (60Gi limit).
+#   K pilot (2026-12-07, image 0.2.11): 20140601 7.3 GiB, 20241224 8.5 GiB,
+#   20160108 15.2 GiB (77 raw files; 95 percent of 16 Gi)
+#   => memory 20 Gi from K batch 1 (ratio 1.32 on the K peak); 4 x 20 Gi in parallel.
 #
 # Set spec.completions to the number of rows in the manifest. Usage:
 #   kubectl -n pypeit create configmap keck-etcs-nights \
@@ -201,8 +204,8 @@ spec:
             echo "wall_clock_s=$(( $(date +%s) - T0 ))"
             log NIGHT_DONE
         resources:
-          requests: {cpu: "4", memory: "16Gi", ephemeral-storage: "30Gi"}
-          limits: {cpu: "4", memory: "16Gi", ephemeral-storage: "60Gi"}
+          requests: {cpu: "4", memory: "20Gi", ephemeral-storage: "30Gi"}
+          limits: {cpu: "4", memory: "20Gi", ephemeral-storage: "60Gi"}
         volumeMounts:
         - {name: scratch, mountPath: /scratch}
         - {name: s3-credentials, mountPath: /root/.aws/credentials, subPath: credentials, readOnly: true}

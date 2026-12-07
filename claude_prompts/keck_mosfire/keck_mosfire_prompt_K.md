@@ -807,3 +807,20 @@ change for local rows. Say if you want either.
 - `status_table.py` and `verify_nights.py` live in `nautilus/`, not
   `scripts/`. `verify_nights.py` takes `--band`. `verify_monitor.py` is
   J-only.
+
+### 2026-12-07 (Night Job memory raised to 20Gi; version 0.2.12 for the build)
+
+Session on Claude Opus 5.5. The user committed prompt 2 part 2.
+- `nautilus/night_job.yaml`: memory request and limit go from 16Gi to
+  **20Gi** (the K pilot's 15.2 GiB on 2016-01-08 was 95 percent of 16Gi).
+  The sizing comment gains the K pilot peaks. `validate_job.yaml` stays at
+  16Gi (validation nights are lighter). Parallelism stays at 4 (4 x 20Gi).
+- `keck_etcs.__version__` is now 0.2.12, with `README.md` (text and CLI
+  example) and `CITATION.cff` updated. `check_docs.py` checks both.
+- The Job manifests still point at 0.2.11. They move to 0.2.12 once the
+  user sends the digest, along with the README section 3 row.
+- Checks: `check_docs.py` ALL CHECKS PASS; `validate_manifests.py`
+  MANIFESTS OK; pytest 159 passed.
+
+**Learned:** a version bump also has to update the README CLI line and
+`CITATION.cff`, or `check_docs.py` fails.
