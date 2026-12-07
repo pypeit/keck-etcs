@@ -18,8 +18,10 @@ its provisional placeholder curve with a PROVISIONAL warning),
 convolved with the Gaussian LSF (5.3.6) and sampled at the pixel centres.
 The product is convolved, rather than each factor separately, so that a
 line on a telluric feature is handled correctly; for a smooth source the two
-agree. The sky (5.3.8) is ``sky_scale * B * T_sys`` convolved the same way,
-without T_atm (N6). Slit loss and aperture follow 5.3.5, the noise 5.3.9-10,
+agree. The sky (5.3.8) is ``(sky_scale * [B + E_band] + B_th) * T_sys``
+convolved the same way, without T_atm (N6); ``B_th`` is the thermal grey body
+of the telescope and dome (D60) at ``ambient_temp_C``, reported as
+``thermal_e``. Slit loss and aperture follow 5.3.5, the noise 5.3.9-10,
 the exposure-time solution N7, saturation 5.3.11.
 
 Extended sources: ``source.mag`` is per arcsec^2 and, in line mode, the
@@ -37,6 +39,9 @@ from keck_etcs.core import atmosphere, lsf, slitloss, snr, sky, source
 
 MARGIN_FWHM = 10.0
 """Fine-grid margin around the band window, in LSF FWHMs."""
+
+THERMAL_APPRECIABLE = 0.01
+"""Median fraction of the sky above which the thermal term (D60) counts as appreciable for the warnings."""
 
 PERSISTENCE_WARNING = ('the brightest pixel is beyond the 1 percent linearity limit; persistence '
                        '(~0.04 percent, ~10 min) is not modeled')
@@ -191,8 +196,15 @@ def compute(inputs):
     if ex is None and inst.bands[band].sky_excess_warn:
         warnings.append(f'no measured sky continuum excess for {band} yet (D61): the sky between the OH lines '
                         'is underpredicted')
+    # D60: the thermal term, outside the sky_scale bracket; an excess curve measured as the whole sky minus
+    # the Gemini model already holds the default term, which is taken out before the requested one is added
+    eps, t_def_K, _, thermal_provisional = inst.thermal_params(inst.era_for_date(p['throughput']['date'])[0])
+    t_amb_K = t_def_K if p['ambient_temp_C'] is None else float(p['ambient_temp_C']) + 273.15
+    b_th = sky.thermal_background(fw, eps, t_amb_K)
+    if excess is not None and not ex['meta'].get('thermal_subtracted', False):
+        excess = excess - sky.thermal_background(fw, eps, t_def_K)
     b_sky, _ = sky.sky_background(g['skybg'][:, sel], g['airmass'], g['pwv_mm'], p['airmass'], p['pwv_mm'],
-                                  p['sky_scale'], excess=excess)
+                                  p['sky_scale'], excess=excess, thermal=b_th)
     warnings += w1
     filt = inst.filter_curve(band)
     f_filt = np.interp(fw, filt['wave_A'], filt['transmission'], left=0.0, right=0.0)
@@ -217,6 +229,8 @@ def compute(inputs):
     obj = lsf.convolve_to_pixels(fw, n0 * t_atm * t_sys, fwhm_A, wave)       # photons/s/A at the slit
     b = sky.sky_rate_per_pixel(lsf.convolve_to_pixels(fw, b_sky * t_sys, fwhm_A, wave), inst.area_m2, 1.0, w,
                                inst.platescale, dlam)                         # e-/s per (spatial, spectral) pix
+    b_thermal = sky.sky_rate_per_pixel(lsf.convolve_to_pixels(fw, b_th * t_sys, fwhm_A, wave), inst.area_m2, 1.0,
+                                       w, inst.platescale, dlam)              # the D60 part of b
     thru_pix = lsf.convolve_to_pixels(fw, t_sys, fwhm_A, wave)
     atm_pix = lsf.convolve_to_pixels(fw, t_atm, fwhm_A, wave)
     filt_pix = lsf.convolve_to_pixels(fw, f_filt, fwhm_A, wave)
@@ -290,6 +304,22 @@ def compute(inputs):
     if sat['flag'] != 'ok':
         warnings.append(PERSISTENCE_WARNING)
 
+    # ---- thermal background (D60) warnings
+    th_frac = float(np.median(b_thermal / np.where(b > 0, b, np.inf)))
+    t_amb_C = t_amb_K - 273.15
+    if th_frac >= THERMAL_APPRECIABLE and thermal_provisional:
+        warnings.append(f'PROVISIONAL thermal background (D60): eps_eff {eps:.2f} at {t_amb_C:.1f} C from the 2012 '
+                        f'MOSFIRE K sky, not yet fitted to our K frames; it is {100 * th_frac:.0f} percent of the '
+                        f'median sky and changes by about 8 percent per degree')
+    if p['ambient_temp_C'] is not None:
+        if th_frac < THERMAL_APPRECIABLE:
+            warnings.append(f'ambient_temp_C has no appreciable effect in {band}: the thermal background is below '
+                            f'{100 * THERMAL_APPRECIABLE:.0f} percent of the sky')
+        t_lo, t_hi = (inst.thermal or {}).get('T_amb_range_C', (-np.inf, np.inf))
+        if not t_lo <= p['ambient_temp_C'] <= t_hi:
+            warnings.append(f'ambient_temp_C {p["ambient_temp_C"]:g} is outside the header TUBETEMP range of our '
+                            f'frames ({t_lo:g} to {t_hi:g} C); the grey body is extrapolated')
+
     out = {
         'meta': {'keck_etcs_version': keck_etcs.__version__, 'pypeit_version': th['pypeit_version'],
                  'calib_version': th['calib_version'], 'era': era.name, 'inputs': p},
@@ -307,6 +337,7 @@ def compute(inputs):
         'filter_transmission': _tolist(filt_pix),
         'signal_e': _tolist(S * nf),
         'sky_e': _tolist(B_ap * nf),
+        'thermal_e': _tolist(b_thermal * n_spat * t * nf),
         'dark_e': float(d_rate * t * nf),
         'read_noise_e': float(np.sqrt(r2 * nf)),
         'noise_e': _tolist(np.sqrt(var1 * nf)),

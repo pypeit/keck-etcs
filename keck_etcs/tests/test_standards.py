@@ -300,3 +300,15 @@ def test_driver_slitedges_block_omits_empty_keys(driver):
     assert slitedges_block({'rm_slits': ['1:1020:507', '1:1020:1119'], 'add_slits': ['1:1020:881:920', '1:1020:925:964']}) \
         == '    rm_slits = 1:1020:507; 1:1020:1119\n    add_slits = 1:1020:881:920; 1:1020:925:964\n'
     assert slitedges_block({'rm_slits': [], 'add_slits': []}) == ''
+
+
+def test_driver_drops_another_stars_koa_standard_frames(driver):
+    # S25b (2024-12-24 K): the shared raw/ held HD 21875's K frames, typed standard by an earlier download,
+    # beside HD 79108's; frames more than 60" from the night manifest's standard are another star's
+    tbl = Table({'filename': ['a.fits', 'b.fits', 'c.fits', 'd.fits'],
+                 'ra': [138.0537, 52.73, 138.0540, 52.73], 'dec': [3.867, 9.10, 3.867, 9.10]})
+    koa = {'a.fits': 'standard', 'b.fits': 'standard', 'c.fits': 'lamp_arc', 'd.fits': 'dome_flat'}
+    std = {'std_class': 'A0V', 'ra': 138.05367, 'dec': 3.866978}
+    assert driver.other_star_frames(tbl, koa, std) == {'b.fits'}
+    assert driver.other_star_frames(tbl, koa, {'std_class': 'archive', 'ra': None, 'dec': None}) == set()
+    assert driver.other_star_frames(tbl, {}, std) == set()

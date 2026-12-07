@@ -121,3 +121,25 @@ def test_gaussian_convolution():
     wn = np.sort(np.concatenate([wave, wave[:-1] + 0.2]))
     out = lsf.convolve_to_pixels(wn, np.full_like(wn, 2.0), 4.68, pix)
     np.testing.assert_allclose(out, 2.0, rtol=1e-9)
+
+
+def test_thermal_background_reproduces_the_2012_k_excess():
+    """D60 (design 9.5, P13): the May-2012 MOSFIRE K sky minus the Gemini model is a 275 K grey body with
+    eps_eff 0.15 / 0.12 / 0.14 / 0.13 / 0.15 at 2.15 / 2.25 / 2.30 / 2.35 / 2.40 um; to 5 percent."""
+    wave = np.array([21500.0, 22500.0, 23000.0, 23500.0, 24000.0])
+    eps = np.array([0.15, 0.12, 0.14, 0.13, 0.15])
+    excess = np.array([2.7, 5.2, 9.1, 12.8, 21.0])            # ph/s/arcsec^2/nm/m^2
+    got = np.array([sky.thermal_background(w, e, 275.0) for w, e in zip(wave, eps)])
+    np.testing.assert_allclose(got, excess, rtol=0.05)
+    # negligible outside K: 0.05 at 1.80 um, nothing in J
+    assert sky.thermal_background(18000.0, 0.15, 275.0) == pytest.approx(0.048, abs=0.003)
+    assert sky.thermal_background(12500.0, 0.15, 275.0) < 1e-5
+    # about 8 percent per degree at 2.35 um; linear in eps
+    assert sky.planck_photons(23500.0, 276.0) / sky.planck_photons(23500.0, 275.0) == pytest.approx(1.08, abs=0.01)
+    assert sky.thermal_background(23500.0, 0.3, 275.0) == pytest.approx(2 * sky.thermal_background(23500.0, 0.15, 275.0))
+
+
+def test_thermal_term_is_outside_the_sky_scale_bracket():
+    th = np.full(VALS.shape[1], 3.0)
+    b, _ = sky.sky_background(VALS, GA, GP, 1.0, 1.0, sky_scale=0.5, thermal=th)
+    np.testing.assert_allclose(b, 0.5 * 11.0 + 3.0)

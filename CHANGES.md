@@ -10,6 +10,57 @@ fed it.
 
 ## Code (unreleased, after 0.2.5)
 
+- **K sensfunc parameters and the K pilot preparation (S25b; "Other bands"
+  part K prompt 2; D51-D53, D60), version 0.2.11:**
+  - `keck_etcs/data/pypeit_par/keck_mosfire_K.sens`: polyorder 4,
+    tell_npca 3 (the D53 test on HIP 17971 2012-11-28 and HD 79108
+    2024-12-24; tables in the header), `hydrogen_mask_wid = 30.0` for Br
+    gamma (inert at the pin: PypeIt's IR fit masks +-10 A; Q&A K-7).
+  - `scripts/mosfire/reduce_standard.py`: KOA `standard` frames more than
+    60" from the night manifest's standard are left out
+    (`other_star_frames`; the shared `raw/` of 2024-12-24 held HD 21875's K
+    frames beside HD 79108's). `download_mosfire_night.py --standard`
+    picks a positional night's row.
+  - `keck_etcs/calib/monitor.py`: `binned_floor_sigma` (per-bin floor noise
+    in the `sky_continuum_above` cards) and `THERMAL_MIN_SNR` = 3:
+    `thermal_fit` leaves out frames whose thermal term at the defaults is
+    below 3x the noise; a night of such frames gets a value-less night row
+    flagged `noise_limited`.
+  - `brackett_mask_check.py --band K --force-ir-width`; new
+    `scripts/mosfire/thermal_floor_noise.py`,
+    `scripts/mosfire/list_thermal_monitor.py`,
+    `nautilus/run_local_image.sh` (a command in the image at the pin with
+    the working tree's code) and `nautilus/run_night_local.sh` (one manifest
+    row's pod steps locally).
+  - `nautilus/manifests/nights_pilot_K.csv` (4 nights); the night and KOA
+    download Jobs at 4 completions.
+- **The K thermal background (S25a; "Other bands" part K prompt 1; D60):**
+  - `keck_etcs/core/sky.py`: `planck_photons`, `thermal_background`
+    (`eps_eff * P_ph(lam, T)` in Gemini units; the 2012 K excess to 5
+    percent); `sky_background(..., thermal=)` adds it outside the
+    `sky_scale` bracket.
+  - `keck_etcs/instruments/mosfire.py`: `THERMAL` (`eps_eff` 0.15,
+    `T_amb_K` 275.15, `eps_eff_by_era` empty, provisional; the
+    `ambient_temp_C` range -3.4..4.9 C) and `TUBETEMP_C`;
+    `Instrument.thermal_params(era)`; monitor config
+    `sky_continuum_windows` (K: 23000-24000 A).
+  - Schema: input `ambient_temp_C` (-10..20 C or null, every band), output
+    `thermal_e` (electrons, part of `sky_e`). `compute` removes the default
+    term from an excess curve not flagged `thermal_subtracted` (H) before
+    adding the requested one, so H is unchanged at the default T; warnings
+    for a provisional term where it is appreciable, an `ambient_temp_C` with
+    no appreciable effect, or one outside the `TUBETEMP` range.
+  - `keck_etcs/calib/monitor.py`: column `tube_temp_C` on every on-sky row
+    (header `TUBETEMP`); K metrics `sky_continuum`, `sky_continuum_above`
+    (`sky_continuum`, the D61 raw-frame floor per 100 A over 2.30-2.40 um);
+    `thermal_eps_eff` (per frame and night) and `thermal_fit_resid`
+    (`thermal_fit`, T held at the night's median `TUBETEMP`).
+  - `scripts/mosfire/fit_thermal_continuum.py --monitor` (the per-night fit
+    from the monitor and harvest, written into the monitor file);
+    `check_thermal_reference.py`, `thermal_fixture_impact.py` (new).
+  - Regression fixtures regenerated (see below); WMKO note lists the two
+    fields.
+
 - **H batch 1 and its sweep fixes (S24b; "Other bands" part H prompt 6,
   batch 1):**
   - `nautilus/manifests/nights_batch1_H.csv` (`make_night_manifest.py
@@ -588,6 +639,7 @@ All images are under `gitlab-registry.nrp-nautilus.io/profx/`. Checks:
 
 ## Regression fixtures
 
+- 2026-11-04: regression fixtures regenerated (keck_etcs 0.2.10, throughput mosfire-2026.10, mosfire-2026.10-dev): S25a (D60): new output thermal_e and input ambient_temp_C (null) in every fixture; H and J2 otherwise identical (the H excess curve already holds the default thermal term); J and J_line move only at the red end of J by the grey body itself, sky_e up to 4.7e-5 and S/N up to 5e-6 relative at 13.4-13.5 um, medians 3e-8 and 2e-7 (scripts/mosfire/thermal_fixture_impact.py)
 - 2026-11-04: regression fixtures regenerated (keck_etcs 0.2.10, throughput mosfire-2026.10, mosfire-2026.10-dev): H era curves rebuilt under the fresh-pass 3-MAD rule (Q&A H-5): 9 and 13 standards instead of 7 and 10, throughput +0.14 percent in 2017-2025
 - 2026-11-03: regression fixtures regenerated (keck_etcs 0.2.10, throughput mosfire-2026.10, mosfire-2026.10-dev): S24b: H era curves rebuilt with the merged 2016-01-08 row (7 and 10 standards) and the H sky continuum excess (D61, 1.0 Gemini units from the 2022-01-11 long frames) now in compute; J, J2 and line fixtures unchanged
 - 2026-11-03: regression fixtures regenerated (keck_etcs 0.2.10, throughput mosfire-2026.10, mosfire-2026.10-dev): S24b: saturation.frac_pix_nonlinear_1pct added to every output (D62; the J, J2 and line numbers are unchanged, only the new key) and the H fixture reference_H.json frozen from examples/H_point.json on the H era curves (no sky-excess curve yet)

@@ -68,8 +68,10 @@ def test_stare_versus_abba_and_scalings(default):
     double = etc.compute({'throughput': {'scale': 2.0}})
     np.testing.assert_allclose(double['signal_e'], 2 * np.array(default['signal_e']), rtol=1e-12)
     np.testing.assert_allclose(double['sky_e'], 2 * np.array(default['sky_e']), rtol=1e-12)
-    sky2 = etc.compute({'sky_scale': 2.0})
-    np.testing.assert_allclose(sky2['sky_e'], 2 * np.array(default['sky_e']), rtol=1e-12)
+    sky2 = etc.compute({'sky_scale': 2.0})        # the thermal term (D60) is outside the sky_scale bracket
+    np.testing.assert_allclose(np.array(sky2['sky_e']) - sky2['thermal_e'],
+                               2 * (np.array(default['sky_e']) - default['thermal_e']), rtol=1e-9)
+    np.testing.assert_allclose(sky2['thermal_e'], default['thermal_e'], rtol=1e-12)
 
 
 def test_vega_equals_ab_plus_offset():
@@ -197,3 +199,43 @@ def test_examples_exist_for_every_band():
     for band in ('Y', 'J', 'J2', 'H', 'K'):
         inp = json.loads((ex / f'{band}_point.json').read_text())
         assert inp['band'] == band and etc.validate(inp)[1] == []
+
+
+def test_thermal_background_d60():
+    """S25a: thermal_e in every band, appreciable only in K; ambient_temp_C moves it ~8 percent per degree;
+    it is outside the sky_scale bracket and part of sky_e."""
+    k = etc.compute({'band': 'K'})
+    th, sk = np.array(k['thermal_e']), np.array(k['sky_e'])
+    assert schema.errors(json.loads(json.dumps(k)), 'etc_output') == []
+    assert len(th) == len(sk) and np.all(np.isfinite(th)) and np.all(th >= 0) and np.all(th <= sk * (1 + 1e-12))
+    wave = np.array(k['wave_A'])
+    red = wave > 23000
+    assert np.median(th[red] / sk[red]) > 0.5                  # dominates the floor at 2.3-2.4 um
+    assert any(w.startswith('PROVISIONAL thermal background') for w in k['warnings'])
+    warm = etc.compute({'band': 'K', 'ambient_temp_C': 4.5})
+    ratio = np.array(warm['thermal_e'])[red] / th[red]
+    assert 1.15 < np.median(ratio) < 1.30                        # +2.5 K
+    assert not any('ambient_temp_C' in w for w in warm['warnings'])
+    scaled = etc.compute({'band': 'K', 'sky_scale': 2.0})
+    np.testing.assert_allclose(scaled['thermal_e'], th, rtol=1e-10)
+    # outside K: reported, negligible, and a set temperature is warned about
+    j = etc.compute({'band': 'J', 'ambient_temp_C': 4.0})
+    assert np.max(np.array(j['thermal_e']) / np.array(j['sky_e'])) < 1e-3
+    assert any('no appreciable effect in J' in w for w in j['warnings'])
+    assert not any(w.startswith('PROVISIONAL thermal') for w in j['warnings'])
+    cold = etc.compute({'band': 'K', 'ambient_temp_C': -8.0})
+    assert any('outside the header TUBETEMP range' in w for w in cold['warnings'])
+    with pytest.raises(etc.InputError, match='ambient_temp_C'):
+        etc.validate({'ambient_temp_C': 25})
+
+
+def test_h_excess_keeps_its_thermal_part():
+    """The H excess curve (S24b) was measured as the whole sky minus Gemini, so it holds the thermal term:
+    at the default temperature the H sky is what it was before D60; a warmer tube adds only the difference."""
+    h = etc.compute({'band': 'H'})
+    assert MOSFIRE.sky_excess('H') is not None and not MOSFIRE.sky_excess('H')['meta'].get('thermal_subtracted')
+    th = np.array(h['thermal_e'])
+    assert th.max() > 0 and np.median(th / np.array(h['sky_e'])) < 0.01
+    warm = etc.compute({'band': 'H', 'ambient_temp_C': 4.9})
+    d_sky = np.array(warm['sky_e']) - np.array(h['sky_e'])
+    np.testing.assert_allclose(d_sky, np.array(warm['thermal_e']) - th, rtol=1e-6, atol=1e-9)

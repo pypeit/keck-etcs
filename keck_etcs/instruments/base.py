@@ -91,6 +91,7 @@ class Instrument:
     moffat_beta: float = 3.5
     gaps: tuple = ()                    # (start, end, warning) periods inside or between eras
     lsf_form: str = 'max'               # D25 rule: 'max' or 'quadrature' (keck_etcs.core.lsf.fwhm_pix)
+    thermal: dict = None                # D60: grey-body constants, see :meth:`thermal_params`
     monitor: dict = None
     _cache: dict = field(default_factory=dict, repr=False, compare=False)
 
@@ -115,7 +116,11 @@ class Instrument:
         ``{'wave_A', 'excess', 'file', 'meta'}`` from
         :attr:`sky_excess_pattern` (Gemini units, photons/s/arcsec^2/nm/m^2,
         at the bin centres of the measurement); None when the instrument has
-        no pattern or the band's file does not exist yet.
+        no pattern or the band's file does not exist yet. A curve whose
+        ``meta`` lacks ``thermal_subtracted: true`` was measured as the whole
+        sky minus the Gemini model, so it holds the thermal term (D60) too;
+        ``keck_etcs.etc.compute`` then removes the default term from it
+        before adding the requested one.
         """
         def load():
             if self.sky_excess_pattern is None:
@@ -128,6 +133,19 @@ class Instrument:
             return {'wave_A': np.asarray(t['wave_A'], float), 'excess': np.asarray(t['excess'], float),
                     'file': rel, 'meta': dict(t.meta)}
         return self._load(('sky_excess', band), load)
+
+    def thermal_params(self, era=None):
+        """``(eps_eff, T_amb_K, provenance, provisional)`` of the thermal background term (D60).
+
+        ``eps_eff`` is the era's value from ``thermal['eps_eff_by_era']``
+        (keyed by era name; Q&A K-1) when it has one, else ``thermal['eps_eff']``.
+        An instrument without a ``thermal`` dict has no thermal term (eps 0).
+        """
+        th = self.thermal or {}
+        by_era = th.get('eps_eff_by_era') or {}
+        eps = by_era.get(era.name if era is not None else None, th.get('eps_eff', 0.0))
+        return (float(eps), float(th.get('T_amb_K', 275.15)), str(th.get('provenance', '')),
+                bool(th.get('provisional', False)))
 
     def detector(self):
         """Detector table: ``n_reads``, ``read_noise_e`` arrays and ``meta`` (gain, dark, linearity...)."""

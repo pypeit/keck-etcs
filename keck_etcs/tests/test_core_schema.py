@@ -20,7 +20,7 @@ def test_every_input_field_has_a_default_or_is_conditional():
     props = schema.load('etc_input')['properties']
     expected = {'instrument', 'band', 'slit_width_arcsec', 'source', 'spectrum', 'seeing_fwhm_arcsec',
                 'seeing_wave_um', 'exptime_s', 'n_frames', 'readout', 'nod', 'airmass', 'pwv_mm',
-                'sky_scale', 'aperture', 'throughput', 'target_snr', 'snr_reference'}
+                'sky_scale', 'ambient_temp_C', 'aperture', 'throughput', 'target_snr', 'snr_reference'}
     assert set(props) == expected
     for k, v in props.items():
         assert 'default' in v, k
@@ -37,6 +37,7 @@ def test_every_input_field_has_a_default_or_is_conditional():
     ({'spectrum': {'line': {'wave_A': 12800.0, 'flux_cgs': 1e-17, 'fwhm_kms': 1.0}}}, 'spectrum.line.fwhm_kms'),
     ({'band': 'J3'}, 'band'),                       # J3 is not built (D48); Y, H and K are allowed since S23a
     ({'throughput': {'date': '22-04-09'}}, 'throughput.date'),
+    ({'ambient_temp_C': -12.0}, 'ambient_temp_C'),           # D60 (S25a): -10..20 C
 ])
 def test_out_of_range_field_is_rejected_by_name(bad, field):
     errs = schema.errors(bad)

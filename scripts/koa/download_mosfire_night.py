@@ -4,7 +4,8 @@
 Usage:
     python scripts/koa/download_mosfire_night.py --manifest nautilus/manifests/nights_pilot.csv [--index N]
         [--lamp-arcs] [--to-s3]
-    python scripts/koa/download_mosfire_night.py 20241230 [20250723 ...] [--bands H K] [--lamp-arcs] [--to-s3]
+    python scripts/koa/download_mosfire_night.py 20241230 [20250723 ...] [--bands H K] [--standard NAME]
+        [--lamp-arcs] [--to-s3]
     python scripts/koa/download_mosfire_night.py --collect JOB_NAME [--to-s3]
 
 For each manifest row, one (night, band) (``standard``, ``slit`` = mask,
@@ -308,8 +309,12 @@ def manifest_rows(path, index=None):
     return [(i, r) for i, r in enumerate(rows) if index is None or i == int(index)]
 
 
-def rows_for_nights(nights, bands=None):
-    """Manifest rows for positional nights: one per (night, band) of the candidate table (or of ``bands``)."""
+def rows_for_nights(nights, bands=None, standard=None):
+    """Manifest rows for positional nights: one per (night, band) of the candidate table (or of ``bands``).
+
+    The row is ``make_night_manifest.best`` of the night's band rows (most frames first), or the row of
+    ``standard`` (spaces ignored) when given: a night with two standards in a band (2024-12-24 K: HD 21875
+    with 12 frames, HD 79108 with 6) otherwise downloads the other star's frames (plan S25b)."""
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import make_night_manifest as mm
     t = Table.read(mm.CAND, format='ascii.ecsv')
@@ -321,6 +326,8 @@ def rows_for_nights(nights, bands=None):
         present = sorted({str(r['filter']) for r in sub})
         for b in (bands or present):
             rows_b = [r for r in sub if str(r['filter']) == b]
+            if standard:
+                rows_b = [r for r in rows_b if str(r['standard']).replace(' ', '') == standard.replace(' ', '')]
             if not rows_b:
                 raise SystemExit(f'{n}: no candidate row in band {b} (bands present: {present})')
             out.append((len(out), mm.manifest_row(mm.best(rows_b))))
@@ -349,7 +356,7 @@ def collect(job, to_s3=False):
 def main(a):
     if a.collect:
         return collect(a.collect, a.to_s3)
-    todo = manifest_rows(a.manifest, a.index) if a.manifest else rows_for_nights(a.nights, a.bands)
+    todo = manifest_rows(a.manifest, a.index) if a.manifest else rows_for_nights(a.nights, a.bands, a.standard)
     worst = 0
     for i, row in todo:
         rc = download_night(row, i, a.lamp_arcs, a.to_s3)
@@ -361,6 +368,7 @@ if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     p.add_argument('nights', nargs='*', help='nights YYYYMMDD (rows from the candidate table, one per band)')
     p.add_argument('--bands', nargs='+', metavar='BAND', help='bands of the positional nights (default: every band present)')
+    p.add_argument('--standard', help="positional nights: the standard's row (e.g. HD79108), not the one with most frames")
     p.add_argument('--manifest', help='night manifest CSV')
     p.add_argument('--index', help='only this row of the manifest (JOB_COMPLETION_INDEX)')
     p.add_argument('--lamp-arcs', action='store_true', help="also the Ne/Ar arcs on the standard's mask (D44)")

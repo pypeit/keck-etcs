@@ -4,6 +4,8 @@
 Usage:
     python scripts/mosfire/fit_thermal_continuum.py DATE [--band K] [--pwv 1.6] [--window 21500 24000]
         [--frames FILE ...] [--json OUT.json]
+    # S25a: the per-night fit from the night's monitor rows, written back into its monitor file
+    python scripts/mosfire/fit_thermal_continuum.py DATE --monitor [--band K] [--monitor-file F] [--harvest DIR]
 
 For every on-sky frame of the night's reduction (``run_manifest.json`` of
 ``mosfire/DATE/<band>/``; standards and science alike) the sky spectrum is
@@ -32,13 +34,25 @@ between-line level is the thermal floor), and the excess is fitted as
 
 with ``T_tube`` the night's median ``TUBETEMP`` (D60, Q65; the tube is the
 proxy for the mirrors and dome) and ``P_ph`` the photon Planck radiance
-(``keck_etcs.core.sky.planck_photons`` if present, else the local copy).
+(``keck_etcs.core.sky.planck_photons``).
 ``eps_eff`` per bin, its median per frame and the night's median are
 reported, with the same quantity at the design's 275 K for comparison with
 9.2 (eps 0.12-0.15). Written to ``<night>/thermal/thermal_<DATE>.ecsv``
 (per bin) and ``.json`` (per frame and night, with the provenance). The K
 doc (S25) re-runs this on every K night for the per-night ``eps_eff``
 monitor metric (9.6) and the ETC default.
+
+``--monitor`` (S25a) fits from the night's **monitor rows** instead of the
+raw frames: the ``sky_continuum_above`` rows of
+``<night>/harvest/<DATE>_monitor.ecsv`` (written by ``harvest_sens.py
+monitor``; per frame and 100 A bin over 2.30-2.40 um, the measured floor
+above the telescope with the Gemini floor in ``err``), with ``T`` held at the
+median ``tube_temp_C`` of the night's on-sky rows and ``eps_eff`` fitted
+alone (``keck_etcs.calib.monitor.thermal_fit``). The night's harvest
+(``<night>/harvest/*_row.ecsv`` and its curve), when present, gives the
+ratio of the night's own sensfunc T_sys to the T_sys of the conversion,
+recorded with the fit. The ``thermal_eps_eff`` (per frame and night) and
+``thermal_fit_resid`` rows replace any earlier ones in the monitor file.
 """
 import argparse
 import datetime
@@ -48,12 +62,13 @@ from pathlib import Path
 
 import numpy as np
 from astropy.io import fits
-from astropy.table import Table
+from astropy.table import MaskedColumn, Table, vstack
 
 from keck_etcs import paths
 from keck_etcs.calib import monitor as mo
 from keck_etcs.calib.harvest import EFF_APERTURE
 from keck_etcs.core import atmosphere
+from keck_etcs.core.sky import planck_photons
 from keck_etcs.instruments.mosfire import MOSFIRE, PLATESCALE
 
 T_DESIGN_K = 275.0
@@ -61,12 +76,6 @@ BIN_A = 100.0
 PERCENTILE = 10.0
 
 
-def planck_photons(wave_A, T):
-    """Grey-body (emissivity 1) photon radiance [photons/s/arcsec^2/nm/m^2] at wavelength [A], temperature [K]."""
-    h, c, k = 6.62607015e-34, 2.99792458e8, 1.380649e-23
-    lam = np.asarray(wave_A, float) * 1e-10
-    b = 2 * c / lam ** 4 / np.expm1(h * c / (lam * k * T))      # photons/s/m^2/sr/m
-    return b * (np.pi / 180 / 3600) ** 2 * 1e-9
 
 
 def binned_floor(wave, value, lo, hi, step=BIN_A, pct=PERCENTILE):
@@ -192,13 +201,91 @@ def main(date, band='K', pwv=1.6, window=(21500.0, 24000.0), frames=None, json_o
     return 0
 
 
+def tsys_ratio(harvest_dir, band, date, window):
+    """Median over ``window`` of the night's sensfunc T_sys (harvest curve ``thru_raw``) over the conversion's."""
+    curves = [c for c in sorted(Path(harvest_dir).glob('*.ecsv'))
+              if not c.name.endswith(('_row.ecsv', '_monitor.ecsv'))] if Path(harvest_dir).is_dir() else []
+    if not curves:
+        return None, None
+    c = Table.read(curves[0], format='ascii.ecsv')
+    w = np.asarray(c['wave'], float)
+    t = np.ma.filled(np.ma.asarray(c['thru_raw'], float), np.nan)
+    tsys, _ = mo.band_tsys('keck_mosfire', band, date)
+    sel = (w >= window[0]) & (w <= window[1]) & np.isfinite(t)
+    if not sel.any():
+        return None, curves[0].name
+    return float(np.nanmedian(t[sel] / tsys(w[sel]))), curves[0].name
+
+
+def main_monitor(date, band='K', monitor_file=None, harvest_dir=None):
+    """Fit eps_eff from the night's monitor rows and write the thermal rows back into the monitor file."""
+    night = paths.night_dir('mosfire', date, band=band)
+    hdir = Path(harvest_dir) if harvest_dir else night / 'harvest'
+    mfile = Path(monitor_file) if monitor_file else hdir / f'{date}_monitor.ecsv'
+    if not mfile.exists():
+        print(f'no monitor file {mfile}; run harvest_sens.py monitor {date} --band {band} first')
+        return 1
+    t = Table.read(mfile, format='ascii.ecsv')
+    keep = ~np.isin(np.asarray(t['metric']).astype(str), ['thermal_eps_eff', 'thermal_fit_resid'])
+    rows = []
+    for r in t[keep]:
+        d = {}
+        for c in mo.ROW_COLUMNS:
+            if c not in t.colnames or np.ma.is_masked(r[c]):
+                d[c] = None
+            else:
+                v = r[c]
+                d[c] = v.item() if hasattr(v, 'item') else v
+                if isinstance(d[c], str) and d[c] == '':
+                    d[c] = None
+        rows.append(d)
+    window = MOSFIRE.monitor['sky_continuum_windows'][band]
+    ratio, curve = tsys_ratio(hdir, band, date, window)
+    fit = mo.thermal_fit(rows, band, date, MOSFIRE.monitor, T_default_K=MOSFIRE.thermal_params()[1], tsys_ratio=ratio)
+    if not fit:
+        print(f'{date} {band}: no usable sky_continuum_above rows in {mfile.name}; nothing fitted')
+        return 1
+    prov = {k: (None if k not in t.colnames or len(t) == 0 or np.ma.is_masked(t[k][0]) else str(t[k][0]))
+            for k in mo.PROVENANCE + ('keck_etcs_version',)}
+    for r in fit:
+        r.update(prov)
+    new = mo.monitor_table(fit)
+    old = t[keep]
+    for c in new.colnames:                       # an older monitor file may predate a column (tube_temp_C)
+        if c not in old.colnames:
+            old[c] = MaskedColumn(np.full(len(old), np.nan if new[c].dtype.kind == 'f' else ''),
+                                  mask=np.ones(len(old), bool))
+    out = vstack([old[new.colnames], new], metadata_conflicts='silent')
+    out.meta = dict(t.meta)
+    out.meta['thermal_fit'] = {'script': 'scripts/mosfire/fit_thermal_continuum.py --monitor',
+                               'created': datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
+                               'harvest_curve': curve}
+    out.write(mfile, format='ascii.ecsv', overwrite=True)
+    night_row = [r for r in fit if r['metric'] == 'thermal_eps_eff' and r['frame'] == 'night'][0]
+    resid = [r for r in fit if r['metric'] == 'thermal_fit_resid'][0]
+    cards = json.loads(night_row['cards'])
+    print(f"{date} {band}: TUBETEMP {night_row['tube_temp_C']:.2f} C (T {cards['T_K']} K) -> eps_eff {night_row['value']:.3f}"
+          f" (MAD {night_row['err']:.3f}) over {night_row['n']} frame(s); {cards['eps_eff_at_default_T']:.3f} at "
+          f"{cards['T_default_K']} K; fit residual rms {resid['value']:.3f}; T_sys night/used "
+          f"{cards.get('tsys_night_over_used')}")
+    print('  per frame: ' + ', '.join(f"{r['frame']} {r['value']:.3f}" for r in fit
+                                      if r['metric'] == 'thermal_eps_eff' and r['frame'] != 'night'))
+    print(f'wrote {len(fit)} thermal row(s) into {mfile}')
+    return 0
+
+
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     p.add_argument('date')
     p.add_argument('--band', default='K')
+    p.add_argument('--monitor', action='store_true', help='fit from the night\'s monitor rows (S25a)')
+    p.add_argument('--monitor-file', help='monitor file (default <night>/harvest/<DATE>_monitor.ecsv)')
+    p.add_argument('--harvest', dest='harvest_dir', help='harvest directory (default <night>/harvest)')
     p.add_argument('--pwv', type=float, default=1.6, help='PWV [mm] of the Gemini model (default 1.6)')
     p.add_argument('--window', type=float, nargs=2, default=(21500.0, 24000.0), metavar=('LO', 'HI'))
     p.add_argument('--frames', nargs='+', help='only these raw frames')
     p.add_argument('--json', dest='json_out')
     a = p.parse_args()
+    if a.monitor:
+        sys.exit(main_monitor(a.date, a.band, a.monitor_file, a.harvest_dir))
     sys.exit(main(a.date, a.band, a.pwv, tuple(a.window), a.frames, a.json_out))

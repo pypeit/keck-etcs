@@ -1711,6 +1711,33 @@ magnitude is the right flux level either way (D51), and the K doc should
 check the star's colour against the K white dwarf and the other A0V
 nights before the K release.
 
+*S25b result for K (2026-11-05; `sensfunc_perturbation_test.py --band K
+--polyorders 4 5 6 8 --tell-npca 3 4 5 6`, PypeIt at the pin `54e68d7` in
+image 0.2.10 through `nautilus/run_local_image.sh`; the tables are in the
+header of `keck_mosfire_K.sens`):* on `longslit_3x0.7_K` (HIP 17971, 0.7")
+and on HD 79108 2024-12-24 (Ks = 6.12, two frames in 4" bars, raw peaks
+12.5k ADU, gates PASS, median throughput 0.291), **polyorder 4 and
+tell_npca 3** pass on both nights (stability 0.1 and 0.4 percent,
+next-order rms 0.2 and 0.8 percent, edges 0.2 and 1.5 percent). Order 5
+fails on HD 79108 (1.7 percent to order 6) and order 6 on both (up to 9
+percent to order 8 at the edges). The CO2 bands and the water at the
+edges do not need more PCA components: tell_npca 3 passes (4 fails the
+stability step on HD 79108 at 1.2 percent, 5 passes). **Br gamma (D52):**
+at the pin PypeIt's IR sensfunc never passes `hydrogen_mask_wid` to
+`telluric.sensfunc_telluric`, which then masks +-10 A whatever the `.sens`
+file says (true for H too). With the width forced through a wrapper
+(`brackett_mask_check.py --band K --force-ir-width`), unlike the H
+Brackett lines, Br gamma leaves a residual: the data-minus-fit rms within
++-40 A is 2.3x (HIP 17971) and 1.9x (HD 79108) the continuum rms at 10 A,
+2.1x and 1.6x at 30 A, and the fitted zero point moves by 0.2 percent rms
+(0.6 percent at most). The file says 30 A, which takes effect when PypeIt
+passes it (Q&A K-7). **Thermal fit on standards:** a 1.45 s CDS frame
+cannot measure the 2.30-2.40 um continuum (thermal term at the defaults
+1-2x the floor noise; eps_eff comes out negative), so `thermal_fit`
+leaves out frames below `THERMAL_MIN_SNR` = 3 and a night of short
+standard frames only gets a value-less `noise_limited` night row (Q&A
+K-8).
+
 **P7 = D54 (Q54, agreed), metrics per band.** The harvest row (4.4) keeps its structure
 with band-neutral column names: `zp_lo`, `zp_mid`, `zp_hi` at the band's
 three nodes, `thru_median_common` over the band's common window, and the
@@ -1900,6 +1927,27 @@ the provisional T_sys. The red-end values (2.35-2.40 um: 0.19-0.20 on the
 2019 night, 0.27-0.33 in 2012) sit 1.3-2x above the design's 0.12-0.15
 from XTcalc's 2012 sky, within what the provisional throughput and the
 2012 night's pedestal can account for.
+
+*S25a (2026-11-04): the term in the ETC and the monitor.* `compute`
+adds `B_th` outside the `sky_scale` bracket in every band and reports it as
+`thermal_e` (part of `sky_e`); `ambient_temp_C` (null = `THERMAL['T_amb_K']`,
+2 C) sets T. A sky-excess curve measured as the whole sky minus the Gemini
+model (H, S24b) already holds the thermal emission, so unless its meta says
+`thermal_subtracted: true` the default term is subtracted from it before
+the requested one is added: the H sky is unchanged at the default T and a
+warmer tube adds only the difference (the K curve of S25c is to be built
+with the term subtracted and flagged). The monitor's `sky_continuum` rows
+(per frame, 100 A bins over 2.30-2.40 um, the D61 raw-frame method with the
+reference-pixel pedestal subtracted, `T_sys` = the era curve x filter)
+give, with T at the night's median `TUBETEMP`: 2012-11-28 `eps_eff` 0.206
+(four 2.9 s frames, 0.08-0.27; residual 12 percent), 2019-10-13 0.193
+(0.18-0.21; residual 4.5 percent; 0.240 at 2 C). The pedestal accounts for
+the S23d 2012 night's flat ~20-unit component. Both use the provisional
+XTcalc `T_sys`; the 2012 night's own sensfunc is 0.70x that curve over
+2.30-2.40 um, so with the measured K throughput `eps_eff` rises to about
+0.3. `compute` at the default constants gives 0.79x (2012) and 0.66x (2019)
+the measured 2.30-2.40 um floors (0.80x at the 2019 night's TUBETEMP;
+`scripts/mosfire/check_thermal_reference.py`).
 
 **P14 = D61 (Q61, agreed), sky continuum excess.** Between the OH lines the measured sky
 exceeds the Gemini model by 1.05-1.5x in J (1.14-1.34x on 2022-04-09) and

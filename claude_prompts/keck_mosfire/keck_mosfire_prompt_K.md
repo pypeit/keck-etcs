@@ -171,12 +171,90 @@ proposed for each):
   emissivity changes with recoating. (a) one value per era (the J eras,
   D6), with the ETC using the era of the requested date, as it does for
   throughput (recommended); (b) one value overall.
+>A. Yes, let us use one value per era.
 - **K-2. `ambient_temp_C` for the other bands.** The term is computed for
   every band and is negligible outside K. (a) accept the input for every
   band and report `thermal_e` everywhere (recommended: one code path, no
   band special-casing); (b) reject it outside K with a schema error.
+>A. Yes, report `thermal_e` everywhere.
 - **K-3. Pilot size.** (a) 4 nights, `parallelism` 4 (recommended); (b)
   other.
+>A. (a) is good
+
+*Note (2026-11-04, prompt 1):* K-1 to K-3 had no answers when prompt 1
+ran, so it went ahead on the proposed defaults. K-1 (a): `THERMAL` has an
+empty `eps_eff_by_era` that `Instrument.thermal_params(era)` reads before
+the single `eps_eff`, so per-era values can be dropped in at S25c. K-2
+(a): `ambient_temp_C` is accepted in every band and `thermal_e` is
+reported everywhere, with a warning when the term is below 1 percent of
+the sky. K-3 is not used before prompt 2. Please confirm or overrule.
+*(2026-11-05, prompt 2: the answers above confirm all three defaults and
+K-4 to K-6 (a); nothing from prompt 1 changes.)*
+
+Raised by prompt 1 (S25a):
+
+- **K-4. The default `eps_eff` against the reference continua.** At
+  the default constants (`eps_eff` 0.15, 2 C), `compute` gives 0.79x
+  the measured 2.30-2.40 um floor on 2012-11-28 (PASS at 30 percent)
+  and 0.66x on 2019-10-13 (FAIL; 0.80x at that night's TUBETEMP of
+  4.8 C). The two nights fit `eps_eff` 0.21 and 0.19 at their own
+  TUBETEMP with the provisional XTcalc T_sys. The 2012 night's own
+  sensfunc is 0.70x that curve, so with the measured K throughput the
+  value becomes about 0.3. (a) Keep 0.15 (marked provisional, warned in
+  K) until S25c fits it per era on the measured throughput
+  (recommended: nothing is released before then, and the T_sys change
+  will move the value anyway). (b) Set a provisional 0.20 now from the
+  two nights.
+>A. Ok, go with (a)
+- **K-5. The J fixtures moved at the 1e-5 level.** The term is computed
+  in every band (K-2 a). At the red end of J (13.4-13.5 um) the grey
+  body raises `sky_e` by up to 4.7e-5 and lowers S/N by up to 5e-6,
+  which is above the 1e-6 regression tolerance. H and J2 are
+  identical apart from the two new fields. The fixtures were
+  regenerated with a CHANGES.md note. (a) Accept (recommended: it is
+  the physics, and it is below anything measurable). (b) Compute the
+  term only in K, which gives bit-identical J at the cost of band
+  special-casing.
+>A. Agreed on (a)
+- **K-6. The T_sys of `sky_continuum_above`.** The monitor converts
+  with the era curve times the filter, as the D61 excess curve and
+  `compute` do, so the fitted `eps_eff` is the one `compute` needs.
+  The night's own sensfunc T_sys enters only as a recorded ratio
+  (`tsys_night_over_used`; 0.70 on 2012-11-28). (a) Keep it so
+  (recommended). (b) Convert with the night's own harvest curve when
+  the night has one.
+>A. Ok, that sounds fine
+
+Raised by prompt 2 (S25b):
+
+- **K-7. PypeIt's IR sensfunc ignores `hydrogen_mask_wid`.** At the pin
+  `54e68d7`, `IRSensFunc.compute_zeropoint` passes `mask_hydrogen_lines`
+  but not `hydrogen_mask_wid` to `telluric.sensfunc_telluric`, which then
+  masks +-10 A whatever the `.sens` file says (H and K alike). Forced
+  through a wrapper, 30 A lowers the Br gamma residual (2.3x -> 2.1x and
+  1.9x -> 1.6x the continuum rms) and moves the K zero point by 0.2
+  percent rms (0.6 percent at most). `keck_mosfire_K.sens` says 30 A. (a)
+  Fix it in PypeIt `etc-fixes` (one keyword in `sensfunc.py`), moving the
+  pin with the next image after the pilot; only K changes, since no other
+  `.sens` file sets the width (recommended: a defect by the CLAUDE.md
+  rule, and the effect is far below the batch-to-batch scatter, so the
+  pilot need not wait). (b) Fix it now, before the pilot: a pin move and
+  a PypeIt commit before the 0.2.11 build. (c) Leave it, and drop the
+  line from the `.sens` file.
+- **K-8. eps_eff on nights with only short standard frames.** A 1.45 s
+  CDS frame cannot measure the 2.30-2.40 um continuum: the thermal term
+  at the defaults is 1-2x the floor noise, and the fitted eps_eff comes out
+  negative (HD 79108: -0.10). `thermal_fit` now leaves out frames below
+  3x and gives such a night a value-less `noise_limited` row. Most K
+  standards are long2pos A0V stars at 1.5-3 s, so most pilot and batch
+  nights will carry no eps_eff, and S25b's "a fitted eps_eff on every
+  pilot night" cannot hold. (a) Accept `noise_limited` there, and take the
+  per-era eps_eff (S25c) from the nights whose frames qualify (the
+  2012-11-28 and 2019-10-13 references, plus any batch night with long
+  K frames); if S25c finds fewer than about 3 per era, add a download
+  option for up to 4 long (>= 60 s) narrow-slit K frames of the night,
+  with their own mask's flats, used only by the monitor (recommended). (b)
+  Add that download option now, before the pilot.
 
 ## Logging
 
@@ -188,3 +266,262 @@ format:
 <Detailed description of the work and what you learned>
 
 ## Logs
+
+### 2026-11-04 (Prompt #1 / S25a: the thermal term in the ETC and the monitor; the reference check at the default constants FAILS on 2019-10-13)
+
+K-1 to K-3 were unanswered, so this ran on the proposed defaults (see the
+note under the Q&A). New questions: K-4, K-5 and K-6.
+
+**ETC.**
+- `keck_etcs/core/sky.py`: `planck_photons(wave_A, T_K)` and
+  `thermal_background(wave_A, eps_eff, T_K)` in Gemini units.
+  `sky_background(..., thermal=)` adds the term after the `sky_scale`
+  bracket. The unit test reproduces the 2012 K excess (2.7 / 5.2 / 9.1 /
+  12.8 / 21 at the design's `eps_eff` and 275 K) to 1-3.4 percent, and
+  0.048 at 1.80 um.
+- `mosfire.py`: `THERMAL = {'eps_eff': 0.15, 'T_amb_K': 275.15,
+  'eps_eff_by_era': {}, 'provisional': True, 'T_amb_range_C': (-3.4, 4.9),
+  'provenance': ...}` and `TUBETEMP_C`. `Instrument.thermal` and
+  `thermal_params(era)` are in `base.py`.
+- Schema: the input `ambient_temp_C` (number or null, -10..20, default
+  null) and the output `thermal_e` (required). `etc.compute` evaluates
+  `B_th` on the fine grid at `ambient_temp_C` (or the default T) and adds
+  it outside `sky_scale`, before `T_sys`, with no `T_atm`. It is
+  LSF-convolved with the sky and reported as `thermal_e`, which is part
+  of `sky_e`. Warnings: `PROVISIONAL thermal background` when the term is
+  at least 1 percent of the median sky (K only); `ambient_temp_C has no
+  appreciable effect in <band>`; `ambient_temp_C` outside the TUBETEMP
+  range.
+- **The H excess already holds the thermal term.** S24b measured
+  `mosfire_sky_excess_H.ecsv` as the whole sky minus Gemini. Adding
+  `B_th` on top would double-count the red edge of H, where the term is
+  4 percent of the sky. So an excess curve whose meta lacks
+  `thermal_subtracted: true` has the default term subtracted before the
+  requested one is added. At the default T the H sky is unchanged; a
+  warmer tube adds only the difference (`test_h_excess_keeps_its_thermal_part`).
+  The S25c K curve must be written with `thermal_subtracted: true`.
+- Thermal share of the median sky at the defaults: Y 2e-10, J 2e-7, J2
+  4e-8, H 8e-4 (4.4 percent at 17970 A), K 0.72 (0.97 maximum).
+
+**Monitor.**
+- `keck_etcs/calib/monitor.py`:
+  - A column `tube_temp_C` in `ROW_COLUMNS`/`FLOAT_COLS`.
+    `monitor_night` fills it on every row of an on-sky frame from the raw
+    header (`tube_temps`).
+  - `sky_continuum()` gives, per frame and 100 A bin over
+    `sky_continuum_windows['K'] = (23000, 24000)`, the 10th-percentile
+    floor with the D61 raw-frame method of `measure_sky_excess.py`:
+    PypeIt raw processing, minus the reference-pixel pedestal
+    (`reference_pedestal`), flat-divided, the central slit rows with
+    objects masked, and the narrowest bars on long2pos.
+    `sky_continuum` is in e-/s/arcsec^2/A. `sky_continuum_above` is in
+    photon/(s arcsec2 nm m2), converted with the era T_sys times the
+    filter (`band_tsys`, as the excess curve does), with the Gemini
+    floor in `err`.
+  - `thermal_fit()` holds T at the night's median `TUBETEMP` (one value
+    per frame) and fits `eps_eff` per frame by least squares through
+    zero, taking the median over frames. It returns `thermal_eps_eff`
+    rows per frame and for the night (err = 1.4826 MAD, cards with the
+    per-bin residuals, the value at the default T and the T_sys ratio)
+    and `thermal_fit_resid` (rms fractional). Twilight rows are dropped.
+    `monitor_night` runs both for K, inside `guarded`.
+- `fit_thermal_continuum.py --monitor DATE [--band K]` refits from the
+  night's monitor file and harvest (T_sys ratio night/used). It replaces
+  the thermal rows in `<night>/harvest/<DATE>_monitor.ecsv`. The script
+  now imports `planck_photons` from core; its raw-frame S23d mode is
+  unchanged.
+- Run locally on both K reference nights (`harvest_sens.py monitor DATE
+  --band K`, 0 `monitor_failed`; then `--monitor`). The 2012-11-28
+  sensfunc was harvested locally into its `K/harvest/` only, with no
+  merge, so the ratio path ran.
+
+  | Night | Frames | TUBETEMP | eps_eff at T (per frame) | at 2 C | residual | T_sys night/XTcalc |
+  |---|---|---|---|---|---|---|
+  | 2012-11-28 | 4 x 2.9 s, 0.7" | 1.59 C | 0.206 +- 0.058 (0.08, 0.27, 0.22, 0.19) | 0.198 | 12 % | 0.70 |
+  | 2019-10-13 | 2 x 119 s + 2 x 2.9 s, 1.5" | 4.79 C | 0.193 +- 0.015 (0.18, 0.18, 0.20, 0.21) | 0.240 | 4.5 % | (no sens) |
+
+  With the pedestal subtracted, the 2012 floors at 2.30-2.40 um drop from S23d's 25-41
+  to 14-30 units: S23d's flat ~20 component was the pedestal. The 2019
+  long frames are unchanged.
+
+**Verify.**
+- `pytest`: 153 passed, 1 skipped. New tests: the core thermal numbers,
+  the term outside `sky_scale`, `test_thermal_background_d60`, the H
+  excess handling, the schema range, and in the monitor the column,
+  `binned_floor` and the `thermal_fit` recovery. `test_stare_versus_abba`
+  now checks that `sky_scale` scales `sky_e - thermal_e` only.
+- Fixtures (`regen_regression_fixtures.py` report mode, then
+  `scripts/mosfire/thermal_fixture_impact.py`): **H and J2 unchanged**
+  apart from the new `thermal_e` and `meta.inputs.ambient_temp_C`. **J and
+  J_line change at the red end of J** (sky_e up to 4.7e-5, S/N up to 5e-6
+  relative at 13.4-13.5 um, medians 3e-8 and 2e-7). That is the grey body
+  itself, above the 1e-6 tolerance (K-5). Regenerated with
+  `--regen --note`; the CHANGES.md line says this.
+- `scripts/mosfire/check_thermal_reference.py` (new): `compute(K)` at
+  each night's slit, airmass and 1.6 mm, its sky turned back into
+  Gemini units with the output throughput, and 10th-percentile floors
+  per 100 A over 2.30-2.40 um against the measured floors:
+
+  | Night | source | defaults (0.15, 2 C) | at the night's TUBETEMP |
+  |---|---|---|---|
+  | 2012-11-28 | monitor rows (pedestal-subtracted) | 0.79 PASS | 0.77 PASS |
+  | 2019-10-13 | monitor rows | **0.66 FAIL** | 0.80 PASS |
+  | 2012-11-28 | S23d thermal files (`--source s23d`) | 0.53 FAIL | 0.51 FAIL |
+  | 2019-10-13 | S23d thermal files | 0.62 FAIL | 0.75 PASS |
+
+  `thermal_e` is finite and positive. The criterion holds for 2012 on the
+  method of record but not for 2019 at the default constants: the
+  default `eps_eff` 0.15 is low (K-4). The `--json` output is at
+  `$KECK_ETCS_DATA/mosfire/thermal_reference_check.json`.
+- `check_docs.py` passes. The WMKO note lists `ambient_temp_C` and
+  `thermal_e` (plus the new warnings, and that `sky_scale` does not scale
+  the thermal term).
+- Design 9.5 has an S25a paragraph; CHANGES.md has an S25a entry.
+
+**What I learned about the repository.**
+- The regression tolerance (1e-6) catches even a 1e-5 physical term at a
+  band edge, so "computed in every band" and "fixtures unchanged" cannot
+  both hold literally for J.
+- A shipped sky-excess curve encodes how it was measured. A new additive
+  sky component needs a meta flag (`thermal_subtracted`), or it is
+  counted twice.
+- The S23d K thermal numbers predate the reference-pixel pedestal fix of
+  S24b (2026-11-03). The monitor rows are now the method of record.
+- `fit_thermal_continuum.py --monitor` adds the `tube_temp_C` column to
+  an older monitor file before stacking, because merged monitor tables
+  from before S25a lack it. `harvest_sens.py --merge` vstacks them with
+  masked values.
+
+### 2026-11-05 (Prompt #2 / S25b, part 1: the K sensfunc parameters measured, the K pilot manifest; a wrong-star trap and a noise-limited thermal fit fixed; pilot BLOCKED on the 0.2.11 image)
+
+Session on Claude Opus 5.5. The user's answers confirm K-1 to K-6 as run in
+prompt 1 (noted under the Q&A). New questions: K-7 and K-8.
+
+**Running at the pin.** The local PypeIt checkout is on the user's
+`speed_up_arcfit` branch (7e7ec61, without `etc-fixes`), not the pin
+`54e68d7`. Rather than touch it, everything below ran inside image 0.2.10
+(PypeIt at the pin) with the working tree's code:
+`nautilus/run_local_image.sh` (new; runs as root, because the image's
+`/opt/cache` is root-only, then chowns outputs back; resolves the telluric
+grid once, because parallel `pypeit_sensfunc` runs race on PypeIt's
+first-use move of it out of the cache) and `nautilus/run_night_local.sh`
+(new; one manifest row's pod steps without the bucket).
+
+**The D53 test** (`sensfunc_perturbation_test.py --band K --polyorders 4 5
+6 8 --tell-npca 3 4 5 6 --jobs 8`; outputs under
+`mosfire/<night>/K/sens/polyorder_test/`):
+
+| Night | polyorder 4 (stab / next rms / edge rms) | 5 | 6 | tell_npca 3 / 4 / 5 | chosen |
+|---|---|---|---|---|---|
+| 2012-11-28 HIP 17971, 0.7" | 0.11 / 0.21 / 0.19 % PASS | PASS | FAIL (edge 6.1 %) | PASS / PASS / PASS | 4, 3 |
+| 2024-12-24 HD 79108, 4" bars | 0.37 / 0.82 / 1.53 % PASS | FAIL (next 1.7 %) | FAIL | PASS / FAIL (stab 1.2 %) / PASS | 4, 3 |
+
+`keck_etcs/data/pypeit_par/keck_mosfire_K.sens`: **polyorder 4, tell_npca
+3**, both tables in the header. The CO2 bands and the edge water do not
+need more PCA components. Median throughput 0.221 (HIP 17971, 0.7" with
+slit losses) and 0.291 (HD 79108, 4").
+
+**Br gamma.** At the pin PypeIt's `IRSensFunc` does not pass
+`hydrogen_mask_wid` to `sensfunc_telluric`, so every IR fit masks +-10 A
+(H too; the S23d "moot" verdict measured 10 A only). `brackett_mask_check.py`
+now takes `--band K` (Br gamma, the only Brackett line in 1.98-2.37 um)
+and `--force-ir-width` (a `python -c` wrapper that patches the width into
+the call; PypeIt untouched):
+
+| Night | line/continuum rms at 10 A | at 30 A | zero point 10 - 30 A |
+|---|---|---|---|
+| 2012-11-28 | 2.29 | 2.11 | 0.25 % rms, 0.57 % max |
+| 2024-12-24 | 1.93 | 1.56 | 0.21 % rms, 0.42 % max |
+
+Unlike H, Br gamma leaves a residual; 30 A helps a little and barely moves
+the fitted curve. The `.sens` file says `hydrogen_mask_wid = 30.0`, inert
+until PypeIt passes it (K-7).
+
+**HD 79108 in K and the wrong-star trap.** `download_mosfire_night.py
+20241224 --bands K` (positional mode) took the night's K row with the most
+frames, **HD 21875** (12 frames), not HD 79108 (6). The shared `raw/manifest.ecsv`
+typed them `standard`, the driver trusted it, and the sensfunc used HD
+79108's Ks 6.119 for HD 21875 (Ks 7.445): median throughput 0.087, gate
+FAIL (x 10^(0.4 x 1.326) = 0.30, a normal value). Fixes:
+- `reduce_standard.py`: `other_star_frames` leaves out KOA `standard`
+  frames more than 60" from the night manifest's standard, with a note
+  (test `test_driver_drops_another_stars_koa_standard_frames`);
+- `download_mosfire_night.py --standard NAME` for positional nights.
+A pod downloads by manifest row and was never exposed. The HD 79108
+frames were then fetched with `--manifest nights_pilot_K.csv --index 1`
+(6 frames), the failed products parked as
+`mosfire/20241224/K_HD21875_wrongmag/`, and the rerun dropped HD 21875's 12
+frames: gates PASS, 2 frames in 4" bars (RMS 0.14/0.20 px), raw peaks
+11.7-12.5k ADU (linear), 7 min wall (run_pypeit 350 s), 0.291 with the final
+file, zp_mid 19.426.
+
+**The thermal fit on standard frames.** HD 79108's monitor gave eps_eff
+-0.10 +- 0.12: a 1.45 s CDS frame's 10th-percentile floor is noise. The
+monitor now records a robust floor noise per bin (`binned_floor_sigma`,
+in the `sky_continuum_above` cards); `scripts/mosfire/thermal_floor_noise.py`
+(new) tabulates the default thermal term over it:
+
+| Frames | texp, slit | B_th / floor noise | eps_eff per frame |
+|---|---|---|---|
+| 2019-10-13 | 119 s and 2.9 s, 1.5" | 12-23 | 0.18-0.21 |
+| 2012-11-28 | 2.9 s, 0.7" | 3.1-3.5 | 0.08-0.27 |
+| 2024-12-24 | 1.45 s, 0.7" bars | 1.0-2.0 | -0.23 to +0.05 |
+
+`THERMAL_MIN_SNR` = 3: `thermal_fit` leaves out frames below it (row value
+None, flag `noise_limited`), and a night with none gets a value-less night
+row with that flag (test `test_thermal_fit_leaves_out_noise_limited_frames`).
+Rerun in the image (`scripts/mosfire/list_thermal_monitor.py`, new):
+
+| Night | on-sky rows with tube_temp_C | sky_continuum rows | eps_eff | TUBETEMP | resid |
+|---|---|---|---|---|---|
+| 2012-11-28 | all | 40 | 0.209 +- 0.058 | 1.59 C | 12 % |
+| 2019-10-13 | all | 40 | 0.193 +- 0.015 | 4.79 C | 4.5 % |
+| 2024-12-24 | all | 60 | - (`noise_limited`) | 0.24 C | - |
+
+(2012 moves from 0.206 to 0.209 because the monitor now runs at the pin.)
+Most K pilot and batch nights are 1.5-3 s long2pos A0V frames, so most
+will be `noise_limited` (K-8).
+
+**Pilot manifest** (`make_night_manifest.py pilot --band K`,
+`nautilus/manifests/nights_pilot_K.csv`, K-3 a): Feige 110 2014-06-01 (the
+only K white dwarf on a wide slit), HD 79108 2024-12-24 (the D53 night),
+HD 111744 2016-01-08 (2012-2016 A0V, 78 flats), HD 133772 2017-06-15
+(second 2017-2025 A0V). `night_job.yaml` and `koa_download_job.yaml` at 4
+completions; parallelism 4 (H pilot peaks 7.9-12.5 GiB on 16 Gi). Test
+`test_manifests_parse_like_the_night_job[nights_pilot_K.csv]`.
+
+**References and version.** The 2012-11-28 K sensfunc was rebuilt with the
+final file in the image (gates PASS, 0.2209, zp_mid 19.136) and re-staged
+locally (`stage_reference.py 20121128 --band K`, not pushed). Version
+**0.2.11** (`__init__`, `CITATION.cff`, `README.md`).
+
+**Verification so far:** `pytest keck_etcs/tests` 156 passed, 1 skipped
+(the long2pos matcher test: the local PypeIt lacks `etc-fixes`);
+`validate_manifests.py` MANIFESTS OK; `check_docs.py` ALL CHECKS PASS.
+Design 9.3 has the S25b paragraph; CHANGES has the entry; the nautilus
+README describes the two local runners.
+
+**For the user, before the pilot (outward-facing):**
+1. commit (S25a and this part);
+2. `bash nautilus/build_image.sh --push` for **0.2.11** (new `.sens`, the
+   driver fix, the S25a and S25b monitor code; pin unchanged `54e68d7`),
+   and give me the digest: I then update the three Job manifests and the
+   README table;
+3. `python scripts/nautilus/stage_reference.py 20121128 --band K --push`
+   (the re-staged K reference);
+4. optionally `python scripts/nautilus/s3_sync.py push mosfire/20241224/raw`
+   (HD 79108's K frames are local; spares one KOA download);
+5. the go-ahead for the pilot: re-create both ConfigMaps from
+   `nights_pilot_K.csv` (a stale ConfigMap reruns the previous batch,
+   S24a), the KOA download Job (4 rows), then the night Job (4 completions,
+   parallelism 4). Then I sync, harvest, merge, freeze the K monitor lines
+   and write part 2.
+
+**Learned about the repository:** the night's `raw/` (and its
+`manifest.ecsv`) is shared across bands and selections, and the driver
+promoted any frame it typed `standard`, so a second standard of the same
+band on the same night was a silent flux-scale error. PypeIt parameters
+can be silently inert per algorithm (`hydrogen_mask_wid` under IR). The
+thermal continuum is measurable only on frames of several seconds or more
+through narrow slits; the 1.5-3 s long2pos standards that dominate K
+measure throughput, not the thermal term.

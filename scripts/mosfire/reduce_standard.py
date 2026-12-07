@@ -475,6 +475,28 @@ def classify(hdr, ra, dec, std=None):
     return 'arc,science,tilt'
 
 
+def other_star_frames(tbl, koa, std):
+    """Files ``raw/manifest.ecsv`` types ``standard`` that lie more than 60" from the night's standard.
+
+    Only when the night manifest gives the standard's position (``std['ra']``, ``std['dec']``); a frame
+    without a finite position is kept.
+    """
+    from keck_etcs.calib.standards import A0V_MATCH_ARCSEC
+    if not koa or not std or std.get('ra') is None or std.get('dec') is None:
+        return set()
+    out = set()
+    for fn, ra, dec in zip(tbl['filename'], tbl['ra'], tbl['dec']):
+        if koa.get(str(fn)) != 'standard':
+            continue
+        try:
+            sep = separation_arcsec(float(ra), float(dec), float(std['ra']), float(std['dec']))
+        except (TypeError, ValueError):
+            continue
+        if np.isfinite(sep) and sep > A0V_MATCH_ARCSEC:
+            out.add(str(fn))
+    return out
+
+
 def raw_manifest_types(raw_dir):
     """``{file: frame_type}`` from ``raw/manifest.ecsv`` (KOA downloads), or {} without one."""
     p = Path(raw_dir) / 'manifest.ecsv'
@@ -623,6 +645,16 @@ def build_pypeit_file(setup_dir, out_file, filt, par_text, raw_dir, std=None):
                          f'{list(tbl["filename"][~listed])}')
             old = [o for o, k in zip(old, listed) if k]
             tbl = tbl[listed]
+    other_star = other_star_frames(tbl, koa, std)
+    if other_star:
+        # S25b (2024-12-24 K): raw/ is shared by every band and selection of the night (D55), so it can hold
+        # the KOA 'standard' frames of another star (HD 21875 beside HD 79108); typed standard they would be
+        # fluxed with this star's magnitude
+        notes.append(f'{len(other_star)} KOA standard frame(s) more than 60" from '
+                     f'the night\'s standard left out (another star): {sorted(other_star)}')
+        keep = np.array([str(fn) not in other_star for fn in tbl['filename']])
+        old = [o for o, k in zip(old, keep) if k]
+        tbl = tbl[keep]
     for i, fn in enumerate(tbl['filename']):
         kt = koa.get(str(fn))
         if kt == 'oh_arc' and tbl['frametype'][i] == 'arc,science,tilt':

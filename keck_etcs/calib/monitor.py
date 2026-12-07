@@ -11,7 +11,11 @@ Metrics: ``fwhm_scalar_pix``, ``fwhm_scalar_arcsec``, ``fwhmfit_pix``,
 ``slitloss_gt1pct`` (:func:`object_fwhm`); ``flat_rate``,
 ``flat_rate_per_arcsec`` (:func:`flat_rates`); ``line_fwhm_pix``,
 ``line_fwhm_A``, ``line_R``, ``line_fwhm_slope`` (:func:`line_widths`);
-``line_flux``, ``line_flux_above``, ``line_flux_sum`` (:func:`line_fluxes`).
+``line_flux``, ``line_flux_above``, ``line_flux_sum`` (:func:`line_fluxes`);
+``sky_continuum``, ``sky_continuum_above`` (:func:`sky_continuum`, K, design
+9.6); ``thermal_eps_eff``, ``thermal_fit_resid`` (:func:`thermal_fit`, D60).
+Every row of an on-sky frame carries ``tube_temp_C`` (header ``TUBETEMP``,
+D60, Q65).
 """
 import json
 from pathlib import Path
@@ -23,7 +27,7 @@ from keck_etcs.core.slitloss import slit_fraction
 
 ROW_COLUMNS = ('night', 'mjd', 'instrument', 'metric', 'source', 'frame', 'target', 'decker',
                'slit_width', 'filter', 'wave_A', 'line_id', 'value', 'unit', 'err', 'n', 'airmass',
-               'pwv_fit', 'cards', 'flag')
+               'pwv_fit', 'tube_temp_C', 'cards', 'flag')
 PROVENANCE = ('image', 'image_digest', 'pypeit_git_sha', 'keck_etcs_git_sha', 'job_name', 's3_prefix')
 
 # S13 line-width fit (moved unchanged from scripts/mosfire/measure_lsf.py)
@@ -545,6 +549,352 @@ def line_fluxes(raw_frames, spec1d_of, flat_file, slits_file, raw_dir, lines, co
     return rows
 
 
+# ------------------------------------------------------------------ sky continuum and thermal term (9.6, D60)
+
+CONTINUUM_BIN_A = 100.0
+CONTINUUM_PERCENTILE = 10.0
+CONTINUUM_MIN_SAMPLES = 10
+THERMAL_MIN_SNR = 3.0
+"""A frame enters :func:`thermal_fit` only when the thermal term at the default constants is at least this
+many times its floor noise (median over bins of ``floor_sigma``). S25b (``scripts/mosfire/thermal_floor_noise.py``):
+1.45 s CDS frames of 2024-12-24 sit at 1-2 and give negative eps_eff; the 2.9 s 0.7" frames of 2012-11-28 at
+3.1-3.5 give 0.08-0.27 (night 0.21); the 2019-10-13 frames at 12-23 give 0.18-0.21."""
+
+
+def binned_floor(wave, value, lo, hi, step=CONTINUUM_BIN_A, pct=CONTINUUM_PERCENTILE):
+    """``(centres, floor)``: the ``pct`` percentile of ``value`` in ``step``-wide bins over lo-hi.
+
+    The between-line floor of D60/D61 (``scripts/mosfire/measure_sky_excess.py``); NaN in a bin with
+    fewer than :data:`CONTINUUM_MIN_SAMPLES` finite samples.
+    """
+    edges = np.arange(lo, hi + 0.5 * step, step)
+    cen, out = [], []
+    for a, b in zip(edges[:-1], edges[1:]):
+        s = (wave >= a) & (wave < b) & np.isfinite(value)
+        cen.append(0.5 * (a + b))
+        out.append(float(np.percentile(value[s], pct)) if s.sum() >= CONTINUUM_MIN_SAMPLES else np.nan)
+    return np.array(cen), np.array(out)
+
+
+def binned_floor_sigma(wave, value, lo, hi, step=CONTINUUM_BIN_A):
+    """``(centres, sigma)``: a robust pixel noise per bin, 1.4826 x the median downward deviation from the bin
+    median (the lower half is the continuum and its noise; sky lines only raise the upper half).
+
+    A 10th-percentile floor of noise-dominated pixels lies about 1.28 sigma below the true continuum, so
+    ``sigma`` says whether a frame measures the floor at all (S25b: 1.45 s CDS frames do not)."""
+    edges = np.arange(lo, hi + 0.5 * step, step)
+    cen, out = [], []
+    for a, b in zip(edges[:-1], edges[1:]):
+        s = (wave >= a) & (wave < b) & np.isfinite(value)
+        cen.append(0.5 * (a + b))
+        if s.sum() < CONTINUUM_MIN_SAMPLES:
+            out.append(np.nan)
+            continue
+        v = value[s]
+        med = np.median(v)
+        out.append(float(1.4826 * np.median(med - v[v <= med])))
+    return np.array(cen), np.array(out)
+
+
+def reference_pedestal(path, gain):
+    """A CDS frame's electronic pedestal [e-/pixel]: the median of the raw 4-pixel reference border times
+    ``gain`` (the ``ref_pedestal`` of ``scripts/mosfire/measure_sky_excess.py``, with its zero offset)."""
+    from astropy.io import fits as afits
+    d = afits.getdata(path).astype(float)
+    ref = np.concatenate([d[:4].ravel(), d[-4:].ravel(), d[:, :4].ravel(), d[:, -4:].ravel()])
+    return float(np.median(ref)) * float(gain)
+
+
+def gemini_sky(airmass, pwv, skygrid=None):
+    """``(wave_A, sky)``: the Gemini SKYBG at an airmass and PWV [photons/s/arcsec^2/nm/m^2]."""
+    from astropy.io import fits as afits
+    from keck_etcs.calib.harvest import SKYGRID
+    from keck_etcs.core.atmosphere import interp_grid
+    with afits.open(skygrid or SKYGRID) as h:
+        wave = h['WAVE'].data.astype(float) * 10.0
+        grid = h['GRID'].data
+        sky, _ = interp_grid(h['SKYBG'].data.astype(float), np.asarray(grid['airmass'], float),
+                             np.asarray(grid['pwv_mm'], float), airmass, pwv)
+    return wave, sky
+
+
+def sky_continuum(raw_frames, spec1d_of, flat_file, slits_file, raw_dir, config, band, night, tsys=None,
+                  pwv=None, spectrograph='keck_mosfire', bar_widths=None, thru_note=None):
+    """The between-line sky floor per on-sky frame in the band's continuum window (design 9.6, D60).
+
+    The sky is measured from the **raw** frame as for the D61 excess curve
+    (``scripts/mosfire/measure_sky_excess.py``): PypeIt's raw processing,
+    minus the reference-pixel pedestal, divided by the pixel flat and the
+    exposure time, the median over the central rows of the slit (a long2pos
+    mask: its narrowest bars) with the frame's objects masked (+-3 FWHM).
+    Per 100 A bin of ``config['sky_continuum_windows'][band]``:
+
+    - ``sky_continuum``: the 10th percentile of the sky at the detector
+      [e-/s/arcsec^2/A];
+    - ``sky_continuum_above`` (with ``tsys``, a callable of wavelength giving
+      the end-to-end ``T_sys``): the same floor of the sky above the
+      telescope [photons/s/arcsec^2/nm/m^2], with the floor of the Gemini
+      model (frame airmass, ``pwv`` or 1.6 mm, smoothed to the slit's sky-line
+      width) in ``err``; ``value - err`` is the excess that :func:`thermal_fit` uses.
+
+    Rows are flagged ``twilight`` (Sun above the config's limit) and carry
+    ``tube_temp_C``. A band without a window gets no rows.
+    """
+    from astropy.io import fits as afits
+    from pypeit.flatfield import FlatImages
+    from pypeit.specobjs import SpecObjs
+    from scipy.ndimage import gaussian_filter1d
+    from keck_etcs.calib.harvest import EFF_APERTURE
+    window = (config.get('sky_continuum_windows') or {}).get(band)
+    if window is None:
+        return []
+    lo, hi = window
+    flat = FlatImages.from_file(str(flat_file), chk_version=False)
+    norm = np.asarray(flat.pixelflat_norm, float)
+    waveimg = np.asarray(flat.pixelflat_waveimg, float)
+    central = central_rows_mask(slits_file, norm.shape, config['slit_row_fraction'])
+    rows, model_cache = [], {}
+    for fr in raw_frames:
+        path = Path(raw_dir) / fr['filename']
+        hdr = afits.getheader(path)
+        texp = float(hdr['TRUITIME'])
+        width, _ = slit_from_decker(fr['decker'])
+        mask = central.any(axis=0)
+        if width is None and bar_widths:
+            width = min(bar_widths.values())
+            narrow = [sid for sid, w in bar_widths.items() if w == width]
+            mask &= central_rows_mask(slits_file, norm.shape, config['slit_row_fraction'], narrow).any(axis=0)
+        tube = hdr.get('TUBETEMP')
+        tube = None if tube is None else float(tube)
+        if width is None:
+            rows.append(row(night=night, instrument=config['instrument'], metric='sky_continuum', source='sky',
+                            frame=fr['filename'], decker=fr['decker'], filter=band, tube_temp_C=tube,
+                            flag='no_slit_width'))
+            continue
+        s1 = spec1d_of.get(fr['filename'])
+        if s1:
+            for so in SpecObjs.from_fitsfile(str(s1), chk_version=False):
+                c, fw = float(so['SPAT_PIXPOS']), float(so['FWHM'] or 5.0)
+                mask[max(int(np.floor(c - 3 * fw)), 0):int(np.ceil(c + 3 * fw)) + 1] = False
+        cols = np.flatnonzero(mask)
+        if cols.size < 3:
+            rows.append(row(night=night, instrument=config['instrument'], metric='sky_continuum', source='sky',
+                            frame=fr['filename'], decker=fr['decker'], filter=band, tube_temp_C=tube,
+                            flag='no_columns'))
+            continue
+        img, _ = process_raw(path, spectrograph, frame='scienceframe')
+        img = img - reference_pedestal(path, config['gain'])
+        img = np.where(norm > 0, img / texp / np.where(norm > 0, norm, 1.0), np.nan)
+        sel = central[:, cols]
+        sky_e = np.nanmedian(np.where(sel, img[:, cols], np.nan), axis=1)          # e-/s per pixel
+        wave = np.nanmedian(np.where(sel, waveimg[:, cols], np.nan), axis=1)
+        disp = np.abs(np.gradient(wave))
+        ok = np.isfinite(sky_e) & np.isfinite(wave) & (wave > 0) & (disp > 0)
+        area = config['platescale'] * width
+        det = np.where(ok, sky_e / (area * np.where(ok, disp, 1.0)), np.nan)        # e-/s/arcsec^2/A
+        cen, f_det = binned_floor(wave, det, lo, hi)
+        mjd = float(hdr['MJD-OBS'])
+        sun = sun_altitude(mjd + 0.5 * texp / 86400.0, config['site'])
+        flags = ['twilight'] if sun > config['twilight_sun_alt_deg'] else []
+        cards = {'sun_alt_deg': round(sun, 2), 'TRUITIME': texp, 'n_columns': int(cols.size),
+                 'bin_A': CONTINUUM_BIN_A, 'percentile': CONTINUUM_PERCENTILE}
+        if thru_note:
+            cards['tsys'] = thru_note
+        base = dict(night=night, mjd=mjd, instrument=config['instrument'], source='sky', frame=fr['filename'],
+                    target=fr.get('target'), decker=fr['decker'], slit_width=width, filter=band,
+                    airmass=float(hdr['AIRMASS']), pwv_fit=pwv, tube_temp_C=tube, cards=json.dumps(cards))
+        for c, v in zip(cen, f_det):
+            rows.append(row(metric='sky_continuum', wave_A=float(c), value=None if not np.isfinite(v) else float(v),
+                            unit='electron / (s arcsec2 Angstrom)', n=int(cols.size),
+                            **{**base, 'flag': ','.join(flags) or 'ok'}))
+        if tsys is None:
+            continue
+        t = np.where(ok, tsys(np.where(ok, wave, lo)), np.nan)
+        above = np.where(ok & (t > 0), det / (EFF_APERTURE * np.where(t > 0, t, 1.0)) * 10.0, np.nan)
+        _, f_above = binned_floor(wave, above, lo, hi)
+        _, s_above = binned_floor_sigma(wave, above, lo, hi)
+        key = (round(base['airmass'], 3), width)
+        if key not in model_cache:
+            gw, gs = gemini_sky(base['airmass'], pwv if pwv else 1.6)
+            step = float(np.median(np.diff(gw)))
+            model_cache[key] = (gw, gaussian_filter1d(gs, sky_line_fwhm_A(width, float(np.nanmedian(disp[ok])))
+                                                      / 2.3548 / step))
+        gw, gs = model_cache[key]
+        _, f_model = binned_floor(wave, np.where(ok, np.interp(wave, gw, gs), np.nan), lo, hi)
+        for c, v, m, sg in zip(cen, f_above, f_model, s_above):
+            rows.append(row(metric='sky_continuum_above', wave_A=float(c),
+                            value=None if not np.isfinite(v) else float(v),
+                            err=None if not np.isfinite(m) else float(m), unit='photon / (s arcsec2 nm m2)',
+                            n=int(cols.size), **{**base, 'flag': ','.join(flags + ['err=gemini_model']),
+                                                 'cards': json.dumps({**cards, 'floor_sigma': None if not
+                                                                      np.isfinite(sg) else round(float(sg), 4)})}))
+    return rows
+
+
+def thermal_fit(rows, band, night, config, T_default_K=275.15, tsys_ratio=None):
+    """Fit the night's thermal ``eps_eff`` with T held at the median ``TUBETEMP`` (D60, Q65).
+
+    From the ``sky_continuum_above`` rows (not twilight): the excess
+    ``E = value - err`` (measured minus the Gemini floor) per frame and bin
+    is fitted as ``eps_eff * P_ph(lam, T)`` with ``T`` the median
+    ``tube_temp_C`` of the night's on-sky rows (``T_default_K`` and flag
+    ``no_tubetemp`` without one): per frame, least squares through zero over
+    the bins; the night value is the median over frames. The fit residual
+    is the rms over bins of ``(E_night - eps P) / (eps P)``, with
+    ``E_night`` the per-bin median over frames: a grey body at the tube
+    temperature leaves none.
+
+    ``tsys_ratio`` (optional): the night's own sensfunc T_sys over the
+    T_sys used in the conversion, median over the window, recorded in the
+    cards (``eps_eff`` scales by its inverse).
+
+    A frame whose thermal term at the default constants is below
+    :data:`THERMAL_MIN_SNR` times its floor noise (``floor_sigma`` in the
+    row cards) is left out: its row has ``value`` None and flag
+    ``noise_limited``. Without any usable frame the night row has ``value``
+    None and flag ``noise_limited`` (short standard exposures only).
+
+    Returns:
+        list: one ``thermal_eps_eff`` row per frame, a night row
+        (``frame = night``; ``err`` the 1.4826 x MAD over frames) and a
+        ``thermal_fit_resid`` row; empty without usable rows.
+    """
+    from keck_etcs.core.sky import planck_photons
+    use = [r for r in rows if r.get('metric') == 'sky_continuum_above' and r.get('value') is not None
+           and r.get('err') is not None and 'twilight' not in str(r.get('flag'))]
+    if not use:
+        return []
+    per_frame = {r['frame']: r['tube_temp_C'] for r in rows if r.get('tube_temp_C') is not None
+                 and r.get('frame') and r.get('source') != 'thermal'}
+    tubes = list(per_frame.values())                 # one value per frame, however many rows it has
+    flags = []
+    if tubes:
+        T = float(np.median(tubes)) + 273.15
+    else:
+        T, flags = float(T_default_K), ['no_tubetemp']
+    bins = np.array(sorted({float(r['wave_A']) for r in use}))
+    P = planck_photons(bins, T)
+    frames = sorted({r['frame'] for r in use})
+    E = np.full((len(frames), bins.size), np.nan)
+    tube_of, base_of = {}, {}
+    for r in use:
+        i, j = frames.index(r['frame']), int(np.searchsorted(bins, float(r['wave_A'])))
+        E[i, j] = float(r['value']) - float(r['err'])
+        tube_of[r['frame']] = r.get('tube_temp_C')
+        base_of[r['frame']] = r
+    sigma = np.full((len(frames), bins.size), np.nan)
+    for r in use:
+        try:
+            sg = json.loads(r.get('cards') or '{}').get('floor_sigma')
+        except (TypeError, ValueError):
+            sg = None
+        if sg is not None:
+            sigma[frames.index(r['frame']), int(np.searchsorted(bins, float(r['wave_A'])))] = float(sg)
+    eps_default = thermal_default_eps(config)
+    p_default = eps_default * planck_photons(bins, T_default_K)
+    lo, hi = float(bins[0] - 0.5 * CONTINUUM_BIN_A), float(bins[-1] + 0.5 * CONTINUUM_BIN_A)
+    out = []
+    eps_frames = []
+    for i, f in enumerate(frames):
+        ok = np.isfinite(E[i])
+        if ok.sum() < 3:
+            continue
+        snr = float(np.nanmedian(p_default / sigma[i])) if np.isfinite(sigma[i]).any() else None
+        noisy = snr is not None and snr < THERMAL_MIN_SNR
+        eps = float(np.sum(E[i, ok] * P[ok]) / np.sum(P[ok] ** 2))
+        if not noisy:
+            eps_frames.append(eps)
+        b = base_of[f]
+        out.append(row(night=night, mjd=b.get('mjd'), instrument=config['instrument'], metric='thermal_eps_eff',
+                       source='thermal', frame=f, target=b.get('target'), decker=b.get('decker'),
+                       slit_width=b.get('slit_width'), filter=band, wave_A=0.5 * (lo + hi),
+                       value=None if noisy else eps, unit='', n=int(ok.sum()), airmass=b.get('airmass'),
+                       pwv_fit=b.get('pwv_fit'), tube_temp_C=tube_of[f],
+                       cards=json.dumps({'T_K': round(T, 3), 'window_A': [lo, hi], 'eps_eff_raw': round(eps, 4),
+                                         'snr_default': None if snr is None else round(snr, 2),
+                                         'min_snr': THERMAL_MIN_SNR}),
+                       flag=','.join(flags + ['T=night_median'] + (['noise_limited'] if noisy else [])) or 'ok'))
+    if not eps_frames:
+        if out:
+            out.append(row(night=night, instrument=config['instrument'], metric='thermal_eps_eff', source='thermal',
+                           frame='night', filter=band, wave_A=0.5 * (lo + hi), value=None, unit='', n=0,
+                           tube_temp_C=None if flags else T - 273.15,
+                           cards=json.dumps({'T_K': round(T, 3), 'window_A': [lo, hi], 'min_snr': THERMAL_MIN_SNR}),
+                           flag=','.join(flags + ['T=night_median', 'noise_limited'])))
+        return out
+    eps = float(np.median(eps_frames))
+    mad = float(1.4826 * np.median(np.abs(np.asarray(eps_frames) - eps))) if len(eps_frames) > 1 else None
+    e_night = np.nanmedian(E, axis=0)
+    good = np.isfinite(e_night)
+    resid = (e_night[good] - eps * P[good]) / (eps * P[good]) if eps > 0 else np.full(good.sum(), np.nan)
+    rms = float(np.sqrt(np.mean(resid ** 2))) if resid.size else None
+    t_C = T - 273.15
+    cards = {'T_K': round(T, 3), 'window_A': [lo, hi], 'n_bins': int(good.sum()),
+             'eps_eff_frames': [round(x, 4) for x in eps_frames],
+             'eps_eff_at_default_T': round(float(np.nansum(e_night[good] * planck_photons(bins[good], T_default_K))
+                                                 / np.sum(planck_photons(bins[good], T_default_K) ** 2)), 4),
+             'T_default_K': T_default_K,
+             'resid_per_bin': {f'{w:.0f}': round(float(x), 4) for w, x in zip(bins[good], resid)},
+             'excess_per_bin': {f'{w:.0f}': round(float(x), 3) for w, x in zip(bins[good], e_night[good])}}
+    if tsys_ratio is not None:
+        cards['tsys_night_over_used'] = round(float(tsys_ratio), 4)
+    base = dict(night=night, instrument=config['instrument'], source='thermal', frame='night', filter=band,
+                wave_A=0.5 * (lo + hi), tube_temp_C=None if flags else t_C, cards=json.dumps(cards))
+    out.append(row(metric='thermal_eps_eff', value=eps, err=mad, unit='', n=len(eps_frames),
+                   **{**base, 'flag': ','.join(flags + ['T=night_median']) or 'ok'}))
+    out.append(row(metric='thermal_fit_resid', value=rms, unit='', n=int(good.sum()),
+                   **{**base, 'flag': ','.join(flags + ['rms_fractional']) or 'ok'}))
+    return out
+
+
+def tube_temps(raw_dir, filenames):
+    """``{filename: TUBETEMP [C] or None}`` from the raw headers (None when the frame or card is missing)."""
+    from astropy.io import fits as afits
+    out = {}
+    for fn in filenames:
+        try:
+            v = afits.getheader(Path(raw_dir) / fn).get('TUBETEMP')
+            out[fn] = None if v is None else float(v)
+        except (OSError, ValueError, TypeError):
+            out[fn] = None
+    return out
+
+
+def thermal_default_K(config):
+    """The instrument's default ambient temperature [K] for the thermal term (275.15 without one)."""
+    from keck_etcs import instruments
+    try:
+        return instruments.get(config['instrument']).thermal_params()[1]
+    except KeyError:
+        return 275.15
+
+
+def thermal_default_eps(config):
+    """The instrument's default ``eps_eff`` (0.15 without one): the reference of :data:`THERMAL_MIN_SNR`."""
+    from keck_etcs import instruments
+    try:
+        return float(instruments.get(config['instrument']).thermal_params()[0])
+    except KeyError:
+        return 0.15
+
+
+def band_tsys(instrument, band, night):
+    """``(callable, note)``: the band's end-to-end T_sys for the night's era (filter-free curve x filter), as
+    the D61 excess curve converts (``scripts/mosfire/measure_sky_excess.py``); note names the file."""
+    from keck_etcs import instruments
+    inst = instruments.get(instrument)
+    era, _ = inst.era_for_date(f'{night[:4]}-{night[4:6]}-{night[6:]}')
+    lo, hi = inst.band_window(band)
+    th = inst.throughput_for_window(era, lo - 300, hi + 300, group=inst.group_of(band))
+    fc = inst.filter_curve(band)
+
+    def tsys(w):
+        return (np.interp(w, th['wave_A'], th['thru'], left=np.nan, right=np.nan)
+                * np.interp(w, fc['wave_A'], fc['transmission'], left=0.0, right=0.0))
+    note = f'{th["file"]}' + (' (PROVISIONAL)' if th['provisional'] else f' ({th["calib_version"]})')
+    return tsys, note
+
+
 # ------------------------------------------------------------------ one night
 
 def monitor_night(night_dir, run_manifest_path=None, raw_dir=None, harvest_dir=None, config=None):
@@ -623,6 +973,25 @@ def monitor_night(night_dir, run_manifest_path=None, raw_dir=None, harvest_dir=N
                                           provisional=cfg.get('monitor_lines_status') == 'provisional',
                                           bar_widths=bars or None))
 
+    # K (9.6, D60): the between-line floor per frame and the night's thermal eps_eff at the median TUBETEMP
+    if band in (cfg.get('sky_continuum_windows') or {}) and flat0:
+        key = flat0[0].stem.replace('Flat_', '')
+        n0 = len(rows)
+
+        def continuum():
+            tsys, note = band_tsys(cfg['instrument'], band, night)
+            return sky_continuum(onsky, spec1d_of, flat0[0], cal / f'Slits_{key}.fits.gz', raw_dir, cfg, band,
+                                 night, tsys=tsys, pwv=pwv, bar_widths=bars or None, thru_note=note)
+        guarded('sky_continuum', continuum)
+        sky_rows = rows[n0:]
+        guarded('thermal', lambda: thermal_fit(sky_rows, band, night, cfg, T_default_K=thermal_default_K(cfg)))
+
+    # D60, Q65: every row of an on-sky frame carries the frame's TUBETEMP
+    tubes = tube_temps(raw_dir, [f['filename'] for f in onsky])
+    for r in rows:
+        if r.get('tube_temp_C') is None and r.get('frame') in tubes:
+            r['tube_temp_C'] = tubes[r['frame']]
+
     prov = {k: m.get(k) for k in PROVENANCE}
     for r in rows:
         r.update(prov)
@@ -631,7 +1000,7 @@ def monitor_night(night_dir, run_manifest_path=None, raw_dir=None, harvest_dir=N
 
 
 TABLE_COLUMNS = ROW_COLUMNS + PROVENANCE + ('keck_etcs_version',)
-FLOAT_COLS = ('mjd', 'slit_width', 'wave_A', 'value', 'err', 'airmass', 'pwv_fit')
+FLOAT_COLS = ('mjd', 'slit_width', 'wave_A', 'value', 'err', 'airmass', 'pwv_fit', 'tube_temp_C')
 INT_COLS = ('n',)
 
 

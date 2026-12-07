@@ -216,6 +216,17 @@ Images are about 2.2 GB.
 
   Any night reduced afterwards carries the new `pypeit_git_sha`. Until the
   local checkout is at the new pin, the local check fails by design.
+- **Running at the pin on the workstation (S25b):** when the local PypeIt
+  checkout is on another branch, run in the image instead of moving it.
+  `bash nautilus/run_local_image.sh [KEY=VALUE ...] -- COMMAND` runs a
+  command in the current image with the working tree's keck-etcs (mounted
+  read-only, first on `PYTHONPATH`) and the data root mounted read-write;
+  it resolves the telluric grid once (parallel `pypeit_sensfunc` runs
+  otherwise race on PypeIt's first-use move) and hands root-owned outputs
+  back to the user. `bash nautilus/run_night_local.sh MANIFEST INDEX
+  [--monitor]` runs one manifest row's pod steps that way (reduce,
+  sensfunc, gates, harvest, monitor; nothing pushed). The raw frames must
+  already be local.
 
 ## 5. kubectl idioms and the credentials test
 

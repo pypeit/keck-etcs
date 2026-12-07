@@ -1923,3 +1923,45 @@ with a recommended default.
 - Nothing is left to finish in part H before the K prompt. Open for later:
   the J files' rebuild under the fresh-pass rule at the next J release
   (H-5), and the K validation nights in S25c (H-6).
+
+### 2026-12-07 (Prompt #7: status review after a break; H ready to examine; a band review script for laptop use)
+
+Session on Claude Opus 5.5. Read-only review of the repo, the data root and
+the K doc, plus one new script.
+
+- **Where things stand.** Part H is complete and committed (815ae63, pushed
+  to `origin/keck-mosfire-other-bands`; e91ad8f only adds prompt 7). The
+  H products are `mosfire-2026.10-dev` and not yet released: the tag waits for
+  the release step S27 in the Y doc. Uncommitted in the working tree: K prompt 1
+  (S25a, the thermal term) and K prompt 2 part 1 (S25b: `keck_mosfire_K.sens`,
+  the pilot manifest, the wrong-star fix, the local image runners, version
+  0.2.11). K is blocked on the user: answer K-7 and K-8, commit, build and
+  push image 0.2.11, then give the go-ahead for the K pilot. The K work leaves
+  H's numbers unchanged: `compute(examples/H_point.json)` gives 3.557 at HEAD
+  and in the working tree. It only adds `thermal_e` to the output.
+- **Checks today:** pytest 156 passed, 1 skipped (the PypeIt checkout lacks
+  `etc-fixes`); `check_docs.py` ALL CHECKS PASS.
+- **`scripts/mosfire/review_band.py --band H` (new).** Works from the
+  repository alone: no PypeIt, no S3, no `KECK_ETCS_DATA`. It was checked on a
+  `git archive HEAD` copy with the data root unset. It prints the era files,
+  every H standard with its flag, and `compute()` on the H example with its
+  warnings. If the data root exists, it also prints the validation summary
+  and the XTcalc table. It writes `review_<band>.png`: era curves over the
+  per-standard curves, throughput against date, the sky-excess curve, and
+  the example's S/N with `sky_e` and `thermal_e`.
+- **H at a glance:** era medians 0.333/0.329 (pixel median over the common
+  window; the standards' median is 0.334/0.329). 22 of 35 H rows are used: 3
+  `excluded_3mad`, 8 `excluded_nonlinear`, 2 `narrow`. Validation (J1532+2237,
+  2022-01-11): ETC/measured 0.81 over the band and 0.91 between the lines,
+  PASS. Ours/XTcalc: 0.70 through a 0.7" slit, 0.81-0.86 through 1.0".
+- **Learned / for review.** The H validation outputs (`20220111/H/validation/`)
+  and the XTcalc comparison tables (`external/xtcalc/comparison/`) exist only
+  in this workstation's data root. They are on neither S3 nor git, so a
+  laptop needs them copied. The sky-excess curve rests on one night (8 x
+  179 s). Per 100 A it runs from 0.4 to 2.8 Gemini units, with peaks near
+  15450, 16300 and 17300 A. That deserves a look before the release. K-7
+  applies to H too: the H `.sens` file says `hydrogen_mask_wid = 30`, but
+  PypeIt's IR path masks +-10 A (S23d measured the Brackett effect at 10 A,
+  so the shipped curves are consistent with what was tested). There is no
+  `2025-04..` H era curve, so the latest era falls back to 2017-2025 with a
+  warning.

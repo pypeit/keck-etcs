@@ -50,7 +50,8 @@ default. An unknown field, or a value outside its range, raises
 | `nod` | `ABBA`, `stare` | `ABBA` | ABBA doubles the background variance |
 | `airmass` | 1.0-2.5 | 1.2 | grid clipped to 1.0-2.0, with a warning |
 | `pwv_mm` | 0.5-10 | 1.6 | mm; grid clipped to 1.0-5.0, with a warning |
-| `sky_scale` | 0.3-3.0 | 1.0 | multiplies the Gemini sky emission |
+| `sky_scale` | 0.3-3.0 | 1.0 | multiplies the Gemini sky emission (not the thermal term) |
+| `ambient_temp_C` | -10 to 20 or null | null | C, telescope and dome temperature for the thermal background (D60; header `TUBETEMP`, -3.4 to +4.9 C in our frames, moving the term by about -40 to +35 percent); accepted in every band, appreciable only in K; null = the default (2 C) |
 | `aperture.length_fwhm` | 0.5-5 | 1.5 | extraction length / seeing FWHM |
 | `aperture.length_arcsec` | > 0 or null | null | arcsec; overrides `length_fwhm` |
 | `throughput.date` | `YYYY-MM-DD` or null | null | selects the instrument era; null = latest |
@@ -74,6 +75,7 @@ extraction aperture, summed over all frames, unless the name says
 | `n_spatial_pix`, `fwhm_arcsec_band` | pixels along the slit; arcsec, seeing at the band |
 | `throughput`, `atm_transmission`, `filter_transmission` | system (incl. filter and `throughput.scale`); atmosphere; filter |
 | `signal_e`, `sky_e`, `dark_e`, `read_noise_e`, `noise_e` | electrons (read noise: rms) |
+| `thermal_e` | electrons: the part of `sky_e` from the thermal grey body of the telescope and dome (D60, `eps_eff` x Planck at `ambient_temp_C`); half or more of the K sky at 2.3-2.4 um; in Y, J and H under 1 percent of the median sky (4 percent at the red edge of H) |
 | `snr_pixel`, `snr_resel` | S/N per pixel; per resolution element |
 | `summary.snr_pixel_median`, `summary.snr_resel_median` | band medians |
 | `summary.snr_line`, `summary.line_window_A` | line mode: S/N within +- FWHM/2; window in A (else null) |
@@ -92,6 +94,9 @@ model's range is clipped and reported in `warnings`, never raised:
 - an unreachable `target_snr`, or a solved time below 1.455 s or above 3600 s;
 - a line outside the band, or a user spectrum that does not cover the band;
 - persistence above the 1 percent linearity limit;
+- a provisional thermal background in K, an `ambient_temp_C` that has no
+  appreciable effect in the band, or one outside the `TUBETEMP` range of
+  our frames;
 - inputs ignored for the chosen mode.
 
 The front end should show `warnings` to the user.

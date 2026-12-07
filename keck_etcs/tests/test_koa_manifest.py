@@ -43,7 +43,7 @@ def test_census_filter_tokens():
 
 
 @pytest.mark.parametrize('name', ['nights_dryrun.csv', 'nights_pilot.csv', 'nights_dryrun_HK.csv', 'nights_pilot_H.csv',
-                                  'nights_batch1_H.csv'])
+                                  'nights_batch1_H.csv', 'nights_pilot_K.csv'])
 def test_manifests_parse_like_the_night_job(name):
     mm = load(REPO / 'scripts' / 'koa' / 'make_night_manifest.py', 'make_night_manifest')
     probs, n = mm.check(MANIFESTS / name)
@@ -60,6 +60,13 @@ def test_manifests_parse_like_the_night_job(name):
         assert {'WD', 'A0V'} <= {r['std_class'] for r in rows}
         assert all(r['hmag_2mass'] for r in rows if r['std_class'] == 'A0V')
         assert '20241224' in {r['night'] for r in rows}          # the brightest 2017-2025 A0V, the D53 test night
+    if name == 'nights_pilot_K.csv':
+        # S25b (K-3 a): 4 K nights, the one K white dwarf (Feige 110) and A0V stars in both eras, products under
+        # mosfire/<night>/K; the A0V rows carry kmag_2mass (D51); 2024-12-24 is the D53 test night
+        assert n == 4 and all(r['band'] == 'K' and r['s3_prefix'].endswith('/K') for r in rows)
+        assert {'WD', 'A0V'} <= {r['std_class'] for r in rows}
+        assert all(r['kmag_2mass'] for r in rows if r['std_class'] == 'A0V')
+        assert {'20140601', '20241224'} <= {r['night'] for r in rows}
     if name == 'nights_batch1_H.csv':
         # S24b: every reducible public wide-slit H night of a usable class (the pilot nights included: they skip)
         assert n >= 30 and all(r['band'] == 'H' and r['s3_prefix'].endswith('/H') for r in rows)

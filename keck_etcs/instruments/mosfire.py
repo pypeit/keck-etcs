@@ -131,7 +131,7 @@ BANDS = {
     'K': Band('K', 'mosfire/filters/mosfire_K.ecsv', K_DISPERSION, K_FOOTPRINT_A,
               notes='footprint measured on the dev-suite longslit_3x0.7_K (HIP 17971, 2012-11-28; S23d; K_long '
                     '2019-10-13 agrees to 35 A); detector-limited; PWV from the water at both edges (the CO2 '
-                    'bands at 2.01 and 2.06 um are not water); thermal background term to come (D60, part K)',
+                    'bands at 2.01 and 2.06 um are not water); thermal background term D60 (THERMAL, S25a)',
               group='K', order=3, zp_nodes_A=(20500.0, 21500.0, 23000.0), common_window_A=(19800.0, 23700.0),
               pwv_window_A=((19500.0, 20000.0), (23800.0, 24000.0)), edge_trim_frac=0.9,
               lsf=LSF_PROVISIONAL, sky_excess_warn=True),
@@ -177,6 +177,23 @@ SKY_SCALE_DEFAULT = 1.0
 continuum between them x1.15-1.33 relative to Gemini, so a single scale cannot match
 both; the choice (and whether to scale lines and continuum separately) waits for the
 part-5 nights. At J2 = 20-22 AB a x1.33 continuum would lower the S/N by ~8%."""
+
+THERMAL = {
+    'eps_eff': 0.15, 'T_amb_K': 275.15, 'eps_eff_by_era': {}, 'provisional': True, 'T_amb_range_C': (-3.4, 4.9),
+    'provenance': 'D60 (design 9.5, P13): grey body fitted to the May-2012 MOSFIRE K sky (XTcalc MosfireSkySpec/'
+                  'Ksky_cal_pA.sav) minus the Gemini model at the 0.7" LSF, eps_eff 0.12-0.15 at 275 K over '
+                  '2.15-2.40 um (scripts/mosfire/survey_other_bands.py section 4); T_amb 2 C, the provisional '
+                  'ambient_temp_C default (median TUBETEMP of 238 frames, 1.6 C). Re-fitted per era from the K '
+                  'throughput sample in S25c (Q&A K-1).'}
+"""Thermal background of the telescope and dome (D60): ``B_th = eps_eff * P_ph(lam, T_amb)`` in Gemini
+units, referred to above the telescope. ``eps_eff_by_era`` (era name -> value) overrides ``eps_eff``
+once S25c fits it per era. S23d measured 0.19-0.33 at 2.30-2.40 um on the two K reference nights with
+the provisional XTcalc T_sys (design 9.5), above this default."""
+
+TUBETEMP_C = {'median': 1.6, 'range': (-3.4, 4.9), 'n_frames': 238, 'n_nights': 30,
+              'source': 'scripts/mosfire/inspect_raw_headers.py --stat TUBETEMP --by-night (2012-09-10 to 2025-07-23)'}
+"""Header ``TUBETEMP`` (telescope tube, degrees C) over every MOSFIRE frame we hold (Q65): the range the
+``ambient_temp_C`` input is documented over (-40 to +35 percent in the thermal term)."""
 
 APERTURE_LENGTH_FWHM_DEFAULT = 1.5
 """D16 extraction length in FWHM: the schema default 1.5 lies inside the range the
@@ -241,6 +258,9 @@ MONITOR = {
     'monitor_lines': {'OH': {'J2': (11591.847, 11788.495, 12229.206, 12287.158), 'J': (),
                              'Y': (), 'H': (15240.788, 15654.833, 16234.899, 16903.502), 'K': ()}},
     'monitor_lines_status': 'frozen',
+    # K sky continuum (9.6, D60; S25a): the between-line floor per 100 A over 2.30-2.40 um, where the thermal
+    # term dominates (10-20x the Gemini continuum), the input of the per-night eps_eff fit
+    'sky_continuum_windows': {'K': (23000.0, 24000.0)},
 }
 
 def sens_par_file(band):
@@ -294,5 +314,6 @@ MOSFIRE = Instrument(
     # H and K bands a warning, Band.sky_excess_warn)
     sky_excess_pattern='sky/mosfire_sky_excess_{band}.ecsv',
     moffat_beta=MOFFAT_BETA,
+    thermal=THERMAL,
     monitor=MONITOR,
 )

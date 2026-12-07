@@ -87,6 +87,8 @@
                "description": "precipitable water vapour; clipped to 1.0-5.0 for the grids, with a warning"},
     "sky_scale": {"type": "number", "minimum": 0.3, "maximum": 3.0, "default": 1.0,
                   "description": "multiplies the sky emission"},
+    "ambient_temp_C": {"type": ["number", "null"], "minimum": -10, "maximum": 20, "default": null, "x-unit": "deg C",
+                       "description": "temperature of the telescope and dome for the thermal background (D60; header TUBETEMP, -3.4 to +4.9 C in the frames we hold, which moves the term by about -40 to +35 percent); accepted in every band, appreciable only in K; null = the instrument default (2 C)"},
     "aperture": {
       "type": "object",
       "additionalProperties": false,
