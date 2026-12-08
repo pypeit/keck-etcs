@@ -1012,3 +1012,23 @@ Session on Claude Opus 5.5. The user committed the long2pos dispersion fix
   new pin), as at the 0.2.11 pin move; it clears with the 0.2.13 row.
 - Next: the user commits and builds/pushes 0.2.13; I record the digest,
   repoint the Job manifests and set `completions: 2` for `sweep1_K.csv`.
+
+### 2026-12-08 (Image 0.2.13 pushed and recorded; Jobs repointed; the K sweep ready)
+
+Session on Claude Opus 5.5. The user built and pushed
+`gitlab-registry.nrp-nautilus.io/profx/keck-etcs:0.2.13`, digest
+`sha256:d86bc69b780f96e949ee661138ec43fe9f1811b2b9e20f5bf59ab78a27bc63a9`,
+from the clean commit `747ce2e`.
+- `check_pypeit_pin.py --image 0.2.13`: PASS; `KECK_ETCS_GIT_SHAS`
+  `{"pypeit": "486a92e6b7...", "keck_etcs": "747ce2e"}`.
+- `night_job.yaml`, `validate_job.yaml`, `koa_download_job.yaml` point at
+  0.2.13 (image, digest comment, `KECK_ETCS_IMAGE`, `KECK_ETCS_IMAGE_DIGEST`).
+  `night_job.yaml` `completions: 2` for `sweep1_K.csv` (20191230, 20220313).
+- `nautilus/README.md`: the 0.2.13 row is **Current**.
+- Checks: `check_docs.py` ALL CHECKS PASS (the `pin` failure cleared);
+  `validate_manifests.py` OK.
+- Next: the user commits and launches the sweep (ConfigMap
+  `keck-etcs-nights` from `sweep1_K.csv`; the raw frames of both nights are
+  already on the bucket, so no download Job). Then I sync, verify (digest
+  `d86bc69b...`, pin `486a92e`), compare with the local reruns (0.3191,
+  0.3192), merge, and go on to the K product.

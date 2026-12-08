@@ -65,7 +65,7 @@ metadata:
   labels: {app: keck-etcs, role: night}
 spec:
   completionMode: Indexed
-  completions: 55            # = rows in the manifest CSV (55: nights_batch1_K.csv, plan S25c; 4 for nights_pilot_K.csv, 35 for nights_batch1_H.csv)
+  completions: 2             # = rows in the manifest CSV (2: sweep1_K.csv, plan S25c; 55 for nights_batch1_K.csv, 4 for nights_pilot_K.csv, 35 for nights_batch1_H.csv)
   parallelism: 4             # raise only after the pilot measures rate and memory
   backoffLimitPerIndex: 1    # one retry per night for infrastructure failures (exit 1, OOM)
   podFailurePolicy:
@@ -82,8 +82,8 @@ spec:
       restartPolicy: Never
       containers:
       - name: night
-        # image 0.2.12, digest sha256:24e1d2a7bd65089810d6bfac3c3bdec19ab8fe7983b8c7f8db4b5d053e7ef135 (PypeIt pin 5cb039c)
-        image: gitlab-registry.nrp-nautilus.io/profx/keck-etcs:0.2.12
+        # image 0.2.13, digest sha256:d86bc69b780f96e949ee661138ec43fe9f1811b2b9e20f5bf59ab78a27bc63a9 (PypeIt pin 486a92e)
+        image: gitlab-registry.nrp-nautilus.io/profx/keck-etcs:0.2.13
         imagePullPolicy: Always
         env:
         - {name: HOME, value: /root}
@@ -91,8 +91,8 @@ spec:
         - {name: KECK_ETCS_BUCKET, value: keck-etcs}
         - {name: ENDPOINT_URL, value: "http://rook-ceph-rgw-nautiluss3.rook"}
         - {name: KECK_ETCS_DATA, value: /scratch}
-        - {name: KECK_ETCS_IMAGE, value: "gitlab-registry.nrp-nautilus.io/profx/keck-etcs:0.2.12"}
-        - {name: KECK_ETCS_IMAGE_DIGEST, value: "sha256:24e1d2a7bd65089810d6bfac3c3bdec19ab8fe7983b8c7f8db4b5d053e7ef135"}
+        - {name: KECK_ETCS_IMAGE, value: "gitlab-registry.nrp-nautilus.io/profx/keck-etcs:0.2.13"}
+        - {name: KECK_ETCS_IMAGE_DIGEST, value: "sha256:d86bc69b780f96e949ee661138ec43fe9f1811b2b9e20f5bf59ab78a27bc63a9"}
         - {name: OMP_NUM_THREADS, value: "4"}
         - {name: SPEC2D, value: "0"}
         - {name: REPLACE, value: "0"}
