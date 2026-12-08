@@ -40,7 +40,7 @@ def main(argv=None):
         rawdir = paths.night_dir('mosfire', date) / 'raw'
         m = json.loads((night / 'run_manifest.json').read_text())
         sp = m.get('specphot') or {}
-        width = {b['spat_id']: b['width_arcsec'] for b in sp.get('bars', []) if b['spat_id'] is not None}
+        width = {b['spat_id']: b['width_arcsec'] for b in (sp.get('bars') or []) if b['spat_id'] is not None}
         frames = [f for f in m['frames'] if 'standard' in f['frametype']]
         prof, hdr = {}, {}
         for f in frames:

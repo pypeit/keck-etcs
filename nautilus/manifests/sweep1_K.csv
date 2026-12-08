@@ -1,0 +1,3 @@
+night,instrument,s3_prefix,standard,slit,spec2d,notes,std_class,jmag_2mass,hmag_2mass,kmag_2mass,std_ra,std_dec,filter,band
+20191230,mosfire,mosfire/20191230/K,HD18571,long2pos_specphot,0,A0V simbad A0V; K; 6 frames; flats 26; lamp arcs 6; prog S323 Harikane; era 2017-02..2025-02,A0V,8.504,8.499,8.519,44.819832,1.244576,K,K
+20220313,mosfire,mosfire/20220313/K,HD109055,long2pos_specphot (align),0,A0V simbad A0V; K; 6 frames; flats 26; lamp arcs 6; prog W223 Nanayakkara; era 2017-02..2025-02,A0V,8.731,8.749,8.735,187.921985,22.123449,K,K

@@ -904,3 +904,95 @@ the combine, and K-11 is data-only.
 5. Tell me when it finishes. Then I sync, verify (`verify_nights.py --band
    K --digest sha256:24e1d2a7... --pin 5cb039c...`), sweep the failures
    (section 7), back up, harvest and merge, and log batch 1.
+
+### 2026-12-08 (Prompt #3 / S25c, batch 1: 48 of 52 nights reduced on 0.2.12; four failures diagnosed; a PypeIt fix in the long2pos wavelength transfer; merged)
+
+Session on Claude Opus 5.5. The user launched the night Job from
+`nights_batch1_K.csv` (ConfigMap sha256 `1dc1ba4b...` = the manifest).
+Image 0.2.12 (`sha256:24e1d2a7...`), pin `5cb039c`, 55 completions,
+parallelism 4. Wall time 21 h (mostly queueing; mean pod wall 1006 s,
+longest 6741 s on 20170910).
+
+**Outcome.** 48 nights `success`, 3 `skipped` (the pilot nights done on
+0.2.11), 4 failed (indexes 19, 29, 30, 42). `verify_nights.py` on the 48:
+ALL OK (digest, pin, product sha256, harvest rows). 2017-06-15's first
+check failed on stale local sens files from part 2's local run (same size,
+so the pull skipped them). Those are parked as
+`20170615/K_local_0.2.11_fix`, re-pulled, and now OK; the pod's 0.2.12 row
+replaced the local one. Memory peaks were at most **15.0 GiB** (20211027;
+then 13.8, 13.2, 10.6), so 20Gi holds. No OOM kill was recorded.
+
+**The four failures:**
+
+| Index | Night | Standard | Status | Cause | Proposed |
+|---|---|---|---|---|---|
+| 19 | 20170213 | HD 111744 | no trace | the star is in **none** of the 12 standard frames (`specphot_frame_census.py`: peaks at most 19 ADU against 5400 for the same star at the same exposure on 2016-01-08); the telescope never put it in the slits | retire (data) |
+| 29 | 20190615 | HD 210501 | no trace | the star is fine (10-12k ADU in both 4" bars, frames 0154 and 0157). The night has no long2pos_specphot flats; the borrowed plain `long2pos` flats light only the central bar (`bar split`: 1 of 7 traced), so no 4" bar has a slit or a flat | retire (no usable calibrations) |
+| 30 | 20191230 | HD 18571 | **no status row** | the pod died without writing anything (no products, no run.log); pod and events have expired. Rerun **locally on image 0.2.12** (`run_night_local.sh nights_batch1_K.csv 30 --image 0.2.12`): success, 391 s, **peak 6.9 GiB** (docker stats every 5 s), gates PASS, thru_common 0.3191, `pwv_extrapolated`. So the cause was infrastructure (eviction or node), not memory | sweep |
+| 42 | 20220313 | HD 109055 | reduce failed | `run_pypeit` crashed writing the WaveCalib: `inf` is not allowed in a FITS header. **A defect in our `etc-fixes` code** (`KeckMOSFIRESpectrograph.transfer_wavecal`). Bar 25 takes 27 lines from each 0.7" neighbor, the same 27. Sorted by pixel, the two copies of each line are adjacent, so half the consecutive wavelength differences are 0, and the median dispersion is 0. The RMS in pixels is then `inf`; the bar had no fit of its own, so the `inf` fit was kept | fixed in PypeIt; sweep on the next image |
+
+**The PypeIt fix (uncommitted, in `/home/xavier/Projects/PypeIt/PypeIt`
+on `etc-fixes`):**
+- `pypeit/spectrographs/keck_mosfire.py`: a new
+  `KeckMOSFIRESpectrograph.long2pos_line_dispersion(tcent, ids)` takes the
+  median over pairs of distinct lines only; `transfer_wavecal` uses it and
+  treats a non-finite RMS as a failed transfer, keeping the bar's own fit.
+- New test `pypeit/tests/test_mosfire_long2pos_dispersion.py`: the old
+  estimate is 0 on a duplicated list, the new one is right, plus the
+  degenerate cases. 4 passed with the K-7 test.
+
+Verified on the night itself (`pypeit14b` with the checkout,
+`--skip-pin-check`; driver, sensfunc, gates, harvest): success, gates
+PASS, bar 25 RMS 0.071 px, standard frames 0367 and 0370 in the 4" bars,
+thru_common **0.3192**, `ok`. Side effect: on every two-neighbor bar the
+old median included the zero differences, so the dispersion was
+underestimated and the transferred fit's RMS in pixels overstated (it
+is used only for reporting, the wave_rms gate and the keep-the-better-fit
+choice). The fits themselves (in Angstrom) do not change. Batch-1 rows
+from 0.2.12 can stay.
+
+**Merge.** `harvest_sens.py --merge` of the 48 harvests: `standards.ecsv`
+60 -> **107** rows (47 added, 2017-06-15 replaced); `calib_monitor.ecsv`
+9963 -> 25971 rows. The two local reruns (20191230, 20220313) are **not**
+merged: they wait for the sweep's pod products.
+
+**K table now** (`scripts/mosfire/batch_summary.py --band K`, new):
+
+- 52 K rows, 51 wide-slit, **44 wide-slit usable** (no `excluded_*`,
+  `narrow` or `nofilter`): 19 in 2012-2016 and 25 in 2017-2025. Flags:
+  `excluded_nonlinear` 7, `pwv_extrapolated` 23, `ok` 23, `narrow` 1.
+- Era medians of `thru_median_common` (before `combine_throughput.py` and
+  its 3-MAD rule): **2012-2016 0.3165** (MAD 4.9 percent, n 19; Feige 110
+  0.3115, the only WD) and **2017-2025 0.3159** (MAD 2.6 percent, n 25).
+  Both are inside 0.16-0.51, and K has no era step, unlike J.
+- Low rows that the 3-MAD rule should take out: 20140213 (0.209), 20140606
+  (0.203), 20160108 (0.252), 20220324 (0.211), 20220325 (0.231; a 4.5"
+  bar). 20160107, the same star the night before, gives 0.305, which
+  supports K-9's pointing reading of 20160108.
+- S25c's ">= 10 wide-slit standards over >= 2 eras" is met.
+
+**Sweep prepared:** `nautilus/manifests/sweep1_K.csv`, 2 rows (20191230,
+20220313). 20170213 and 20190615 are left out as data failures; with
+`night_failures.py` they would be retried once more.
+
+**Next (for the user):**
+1. Commit the PypeIt fix on `etc-fixes` (`keck_mosfire.py` and the new
+   test), then tell me the SHA. I move the pin, rerun
+   `check_pypeit_pin.py`, and you build **0.2.13**.
+2. Commit here (the merged tables, `sweep1_K.csv`, `batch_summary.py`, the
+   census fix, this log).
+3. With 0.2.13: the ConfigMap `keck-etcs-nights` from `sweep1_K.csv`,
+   `completions: 2` (I set it once 0.2.13 is recorded), then apply the
+   night Job. Then I sync, verify, merge, and go on to the product
+   (`combine_throughput.py --group K`), the thermal defaults, the excess
+   curve and the validation.
+
+**Learned about the repository:**
+- A pod that dies outside the script (eviction or node loss) leaves no
+  status row, and `night_failures.py` only reports it as "no status row".
+  Kubernetes keeps neither pods nor events for a day, so a local rerun on
+  the same image is the only diagnosis.
+- The long2pos_specphot wavelength transfer was one coincidence away from
+  a crash on every night where both neighbors identified the same lines.
+- `s3_sync.py pull` skips same-size files, so local products of a rerun
+  must be parked before pulling the pod's.
