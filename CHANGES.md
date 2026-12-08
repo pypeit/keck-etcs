@@ -10,6 +10,12 @@ fed it.
 
 ## Code (unreleased, after 0.2.5)
 
+- **0.2.13 (K batch 1, S25c):** PypeIt pin moved to `etc-fixes` `486a92e`
+  (`KeckMOSFIRESpectrograph.long2pos_line_dispersion`: the long2pos_specphot
+  wavelength transfer no longer gets a zero dispersion, and an infinite RMS,
+  when both 0.7" neighbors identify the same lines; 2022-03-13 K).
+  `scripts/mosfire/batch_summary.py` (new); `specphot_frame_census.py`
+  handles a night without a bar table; `nautilus/manifests/sweep1_K.csv`.
 - **K pilot (S25b part 2, K prompt 2), for image 0.2.12:**
   - `reduce_standard.specphot_select`: the long2pos_specphot reference FWHM
     is the S/N-weighted median of the plausible objects (was the plain

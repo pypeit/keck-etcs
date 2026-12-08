@@ -653,9 +653,15 @@ MOSFIRE fix found in reduction:
 - `5cb039c` (0.2.11, S25c; Q&A K-7): `IRSensFunc.compute_zeropoint`
   passes `hydrogen_mask_wid` to `telluric.sensfunc_telluric`, which had
   masked +-10 A around hydrogen lines whatever the parameter said; only
-  `keck_mosfire_K.sens` sets it (30 A, Br gamma).
+  `keck_mosfire_K.sens` sets it (30 A, Br gamma);
+- `486a92e` (0.2.13, S25c batch 1): `transfer_wavecal` estimates the
+  merged line list's dispersion from pairs of distinct lines only
+  (`long2pos_line_dispersion`) and treats a non-finite RMS as a failed
+  transfer. When both 0.7" neighbors identified the same lines, the old
+  median was 0, the RMS in pixels infinite, and the WaveCalib write
+  crashed (2022-03-13 K, bar 25).
 
-Image 0.2.10 is current. `nautilus/README.md` has every tag
+Image 0.2.13 is current. `nautilus/README.md` has every tag
 with its digest, keck-etcs commit and pin. The `--allow-branch` flag
 anticipated in plan S17 does not exist: `PIN_BRANCHES` serves the purpose.
 

@@ -184,8 +184,10 @@ Images are about 2.2 GB.
 - **Today:** the pin is `b0447b7` on PypeIt's `etc-fixes` branch
   (images 0.2.6 and 0.2.7; `bc18a3b` for images 0.2.5 and earlier);
   `5e92ff9` from image 0.2.8 (the long2pos bar matcher, S24a); `b8a6a19`
-  (0.2.9); `54e68d7` (0.2.10); `5cb039c` from image 0.2.11
-  (`hydrogen_mask_wid` reaches the IR sensfunc, Q&A K-7).
+  (0.2.9); `54e68d7` (0.2.10); `5cb039c` (0.2.11, 0.2.12;
+  `hydrogen_mask_wid` reaches the IR sensfunc, Q&A K-7); `486a92e` from
+  image 0.2.13 (the long2pos_specphot wavelength transfer's dispersion
+  ignores duplicate lines; 2022-03-13 K crashed).
   - That branch is `develop` (`f3a1f1d`) plus the MOSFIRE fixes found while
     reducing:
     - `pypeit_cache_github_data`;

@@ -996,3 +996,19 @@ merged: they wait for the sweep's pod products.
   a crash on every night where both neighbors identified the same lines.
 - `s3_sync.py pull` skips same-size files, so local products of a rerun
   must be parked before pulling the pod's.
+
+### 2026-12-08 (Pin moved to `etc-fixes` `486a92e` for image 0.2.13; build handed to the user)
+
+Session on Claude Opus 5.5. The user committed the long2pos dispersion fix
+(`etc-fixes` `5cb039c..486a92e`) and the batch-1 files here (`d51c5dc`).
+- `nautilus/pypeit_pin.txt` = `486a92e6b7fb4dc2619f220b1bc8ae918207303f`;
+  `check_pypeit_pin.py` (checkout mode): PASS.
+- `nautilus/README.md` pin section, `docs/keck_mosfire_design.md`
+  (`etc-fixes` list + "Image 0.2.13 is current"), `CHANGES.md` (0.2.13
+  entry) updated; `keck_etcs.__version__` 0.2.13 with `README.md` and
+  `CITATION.cff`.
+- Checks: pytest 159 passed; `validate_manifests.py` OK; `check_docs.py`
+  fails only `pin` (README current image 0.2.12 / `5cb039c` against the
+  new pin), as at the 0.2.11 pin move; it clears with the 0.2.13 row.
+- Next: the user commits and builds/pushes 0.2.13; I record the digest,
+  repoint the Job manifests and set `completions: 2` for `sweep1_K.csv`.
