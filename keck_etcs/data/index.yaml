@@ -12,10 +12,10 @@ files:
       XTcalc v2.3; 12 (airmass, PWV) grids, flux-conserving rebin to 0.05 nm over 950-2450 nm
   mosfire/throughput/standards.ecsv:
     calib_version: mosfire-2026.10-dev
-    created: '2026-12-08T20:07:56Z'
-    sha256: 7627994cfe3caa0e0f300059aa292e2bec2586b9c053df03f3a6292af246c664
+    created: '2026-12-08T21:49:09Z'
+    sha256: 100f8fa389c52685d214ab5c69cefd60ac65f3af87b98ed5afcd3b79e44e0e9c
     script: scripts/mosfire/harvest_sens.py --merge
-    provenance: 107 per-standard rows harvested from PypeIt IR sensfuncs (keck_etcs.calib.harvest); curves
+    provenance: 109 per-standard rows harvested from PypeIt IR sensfuncs (keck_etcs.calib.harvest); curves
       in mosfire/throughput/standards/
   mosfire/lsf_measurements.ecsv:
     calib_version: mosfire-2026.10-dev
@@ -31,10 +31,10 @@ files:
     provenance: J2 OH monitor-line ranking (design 4.9.4); 4 lines frozen into MONITOR (S15a)
   mosfire/monitor/calib_monitor.ecsv:
     calib_version: mosfire-2026.10-dev
-    created: '2026-12-08T20:07:52Z'
-    sha256: 93af284072e254f530190e32cc8a3ee6e725ceee08fd28a083a206fd4cd32592
+    created: '2026-12-08T22:05:31Z'
+    sha256: 7d75da996792f3d893c5221220b68fd51e392c40859ae28a53aebbb23742f273
     script: scripts/mosfire/harvest_sens.py --merge
-    provenance: 25971 calibration-monitor rows (keck_etcs.calib.monitor, design 4.9)
+    provenance: 26630 calibration-monitor rows (keck_etcs.calib.monitor, design 4.9)
   mosfire/filters/mosfire_Y.ecsv:
     calib_version: mosfire-2026.10
     created: '2026-10-05T01:36:11Z'
@@ -218,3 +218,33 @@ files:
     pypeit_version: 2.0.2.dev1226+g54e68d776
     provenance: 'H sky continuum excess over the Gemini model (D61): median over 1 night(s), 8 frame(s);
       T_sys from mosfire/throughput/mosfire_thru_H_2017-2025.ecsv; images gitlab-registry.nrp-nautilus.io/profx/keck-etcs:0.2.10'
+  mosfire/throughput/mosfire_thru_K_2012-2016.ecsv:
+    calib_version: mosfire-2026.10-dev
+    bands:
+    - K
+    created: '2026-12-08T21:50:07Z'
+    sha256: 241f9f1c447d472e029fb07235d0d45eb03fc89f06752b8c77307b7800843253
+    script: scripts/mosfire/combine_throughput.py
+    pypeit_version: 2.0.2.dev1227+g5cb039c4f
+    provenance: 'K group, era 2012-04..2016-09: median of 16 standard(s) (HD95126 2014-05-14, Feige110
+      2014-06-01, *55Dra 2014-10-05, HD95126 2014-11-23, HD159008 2015-04-28, HD18571 2015-09-04, HD154921
+      2015-09-17, HD54601 2015-10-22, HD54601 2015-12-30, HD111744 2016-01-07, HD109055 2016-01-23, HD128039
+      2016-02-26, HD128039 2016-02-27, HD149595 2016-04-15, HD111744 2016-04-16, HD148968 2016-08-28);
+      images gitlab-registry.nrp-nautilus.io/profx/keck-etcs:0.2.11, gitlab-registry.nrp-nautilus.io/profx/keck-etcs:0.2.12;
+      PypeIt 5cb039c4ffce0e81fa77bb02c1f35d5a5b38fcb8'
+  mosfire/throughput/mosfire_thru_K_2017-2025.ecsv:
+    calib_version: mosfire-2026.10-dev
+    bands:
+    - K
+    created: '2026-12-08T21:50:07Z'
+    sha256: 2b7826ac57206617846a9c75d76d7184049be85edee83c19a40567929f15a4d4
+    script: scripts/mosfire/combine_throughput.py
+    pypeit_version: 2.0.2.dev1227+g5cb039c4f,2.0.2.dev1228+g486a92e6b
+    provenance: 'K group, era 2017-02..2025-02: median of 22 standard(s) (HD160512 2017-05-04, HD199006
+      2017-06-16, HD18571 2017-09-08, HD189920 2017-09-10, HD189411 2017-09-11, HD214828 2017-11-24, HD121880
+      2019-03-19, HD18571 2019-12-30, HD18571 2021-01-06, HD18571 2021-10-01, HD210501 2021-10-27, HD210501
+      2021-11-12, HD74721 2021-12-18, HD122945 2021-12-26, HD109055 2022-03-12, HD109055 2022-03-13, HD98152
+      2022-04-15, HD109055 2023-01-13, HD109055 2023-02-05, HD18571 2024-02-02, HD79108 2024-12-24, HD21875
+      2024-12-27); images gitlab-registry.nrp-nautilus.io/profx/keck-etcs:0.2.11, gitlab-registry.nrp-nautilus.io/profx/keck-etcs:0.2.12,
+      gitlab-registry.nrp-nautilus.io/profx/keck-etcs:0.2.13; PypeIt 486a92e6b7fb4dc2619f220b1bc8ae918207303f,
+      5cb039c4ffce0e81fa77bb02c1f35d5a5b38fcb8'

@@ -168,8 +168,8 @@ def test_etc_runs_without_pypeit_or_boto3():
 
 
 def test_other_bands_run_on_provisional_data():
-    """S23a: Y and K compute on placeholder throughput and the J LSF rule, each warned once (design 9.5);
-    H (S24b) on its own era curves, with no PROVISIONAL throughput warning."""
+    """S23a: Y computes on placeholder throughput and the J LSF rule, each warned once (design 9.5);
+    H (S24b) and K (S25c) on their own era curves, with no PROVISIONAL throughput warning."""
     for band in ('Y', 'H', 'K'):
         out = etc.compute({'band': band})
         lo, hi = MOSFIRE.band_window(band)
@@ -178,7 +178,7 @@ def test_other_bands_run_on_provisional_data():
         assert out['meta']['inputs']['band'] == band
         prov = [w for w in out['warnings'] if w.startswith('PROVISIONAL')]
         kinds = {w.split()[1] for w in prov}
-        if band == 'H':
+        if band in ('H', 'K'):
             assert out['meta']['calib_version'].startswith('mosfire-') and 'throughput' not in kinds
         else:
             assert out['meta']['calib_version'] == 'provisional-xtcalc-2012' and 'throughput' in kinds
@@ -211,7 +211,11 @@ def test_thermal_background_d60():
     wave = np.array(k['wave_A'])
     red = wave > 23000
     assert np.median(th[red] / sk[red]) > 0.5                  # dominates the floor at 2.3-2.4 um
-    assert any(w.startswith('PROVISIONAL thermal background') for w in k['warnings'])
+    # S25c: eps_eff fitted per era on our K frames, T_amb the sample's median TUBETEMP; no longer provisional
+    assert not any(w.startswith('PROVISIONAL thermal') for w in k['warnings'])
+    eps, t_k, _, prov = MOSFIRE.thermal_params(MOSFIRE.eras[1])
+    assert not prov and eps == MOSFIRE.thermal['eps_eff_by_era'][MOSFIRE.eras[1].name] and abs(t_k - 274.57) < 1e-9
+    assert MOSFIRE.thermal_params(MOSFIRE.eras[2])[0] == MOSFIRE.thermal['eps_eff']    # 2025-on: the fallback
     warm = etc.compute({'band': 'K', 'ambient_temp_C': 4.5})
     ratio = np.array(warm['thermal_e'])[red] / th[red]
     assert 1.15 < np.median(ratio) < 1.30                        # +2.5 K

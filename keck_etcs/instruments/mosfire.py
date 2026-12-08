@@ -179,16 +179,27 @@ both; the choice (and whether to scale lines and continuum separately) waits for
 part-5 nights. At J2 = 20-22 AB a x1.33 continuum would lower the S/N by ~8%."""
 
 THERMAL = {
-    'eps_eff': 0.15, 'T_amb_K': 275.15, 'eps_eff_by_era': {}, 'provisional': True, 'T_amb_range_C': (-3.4, 4.9),
-    'provenance': 'D60 (design 9.5, P13): grey body fitted to the May-2012 MOSFIRE K sky (XTcalc MosfireSkySpec/'
-                  'Ksky_cal_pA.sav) minus the Gemini model at the 0.7" LSF, eps_eff 0.12-0.15 at 275 K over '
-                  '2.15-2.40 um (scripts/mosfire/survey_other_bands.py section 4); T_amb 2 C, the provisional '
-                  'ambient_temp_C default (median TUBETEMP of 238 frames, 1.6 C). Re-fitted per era from the K '
-                  'throughput sample in S25c (Q&A K-1).'}
+    'eps_eff': 0.212, 'T_amb_K': 274.57,
+    'eps_eff_by_era': {'2012-04..2016-09': 0.240, '2017-02..2025-02': 0.212},
+    'provisional': False, 'T_amb_range_C': (-5.52, 4.86), 'T_amb_p05_p95_C': (-2.53, 3.73),
+    'provenance': 'D60, fitted per era in S25c (Q&A K-1, K-6, K-8; scripts/mosfire/thermal_defaults.py, '
+                  'mosfire/monitor/thermal_defaults_K.json): per K night, eps_eff of the grey body at the '
+                  "night's median TUBETEMP fitted to the 2.30-2.40 um sky floor above the telescope minus the "
+                  'Gemini model (monitor.thermal_fit), converted with the era K throughput x filter; 21 nights '
+                  'with frames above the noise cut (33 twilight-only, 1 noise-limited), one 3-MAD pass per era '
+                  '(D22): 2012-2016 0.240 (6 of 7 nights, MAD 0.028), 2017-2025 0.212 (12 of 14, MAD 0.023); '
+                  'no fitted night in 2025-on, which takes eps_eff (the 2017-2025 value, as for throughput). '
+                  'T_amb 1.42 C = the median TUBETEMP of the 475 on-sky K frames of the 55-night sample '
+                  '(5-95% -2.5..3.7 C, range -5.5..4.9 C). No eps_eff-TUBETEMP correlation: '
+                  '-0.001 +- 0.004 per K, residual scatter 0.032 (14%). The noise cut of the fits '
+                  '(monitor.THERMAL_MIN_SNR) is referred to eps_eff, so the fits were redone at 0.212.'}
 """Thermal background of the telescope and dome (D60): ``B_th = eps_eff * P_ph(lam, T_amb)`` in Gemini
-units, referred to above the telescope. ``eps_eff_by_era`` (era name -> value) overrides ``eps_eff``
-once S25c fits it per era. S23d measured 0.19-0.33 at 2.30-2.40 um on the two K reference nights with
-the provisional XTcalc T_sys (design 9.5), above this default."""
+units, referred to above the telescope. ``eps_eff_by_era`` (era name -> value) overrides ``eps_eff``.
+S25c replaced the provisional 0.15 / 275.15 K (fitted to XTcalc's May-2012 sky). Our own frames converted
+with XTcalc's T_sys already gave about 0.19 per night; the measured K throughput is 4-18 percent below
+XTcalc's over 2.30-2.40 um, so the same counts are more photons above the telescope, which raises
+each night by that factor (about 1.12). ``T_amb_range_C`` is the TUBETEMP range of
+the sample (the ``ambient_temp_C`` warning); ``T_amb_p05_p95_C`` its 5-95 percent spread."""
 
 TUBETEMP_C = {'median': 1.6, 'range': (-3.4, 4.9), 'n_frames': 238, 'n_nights': 30,
               'source': 'scripts/mosfire/inspect_raw_headers.py --stat TUBETEMP --by-night (2012-09-10 to 2025-07-23)'}

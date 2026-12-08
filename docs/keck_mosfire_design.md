@@ -1959,6 +1959,60 @@ XTcalc `T_sys`; the 2012 night's own sensfunc is 0.70x that curve over
 the measured 2.30-2.40 um floors (0.80x at the 2019 night's TUBETEMP;
 `scripts/mosfire/check_thermal_reference.py`).
 
+*S25c (2026-12-08): the defaults fitted per era.* With the K era curves
+built, the pods' `sky_continuum_above` rows (converted with the
+provisional XTcalc curve, since no K era curve existed when they ran)
+were re-expressed with the era curve (K-6): per 100 A bin, times the
+ratio of the two filter-free curves, 1.04-1.18 (median 1.12) over
+2.30-2.40 um (`scripts/mosfire/retsys_thermal_rows.py`). Against a
+recomputation from the raw frames (2022-03-13), the bins agree to 1
+percent, except the last two (1.5 and 5 percent: the era curves end at
+23923 A). The fitted night values agree to 0.002 (0.250 against 0.252).
+2019-10-13 was recomputed from its raw frames. Each night was then
+refitted (`fit_thermal_continuum.py --monitor`, T = the night's median
+`TUBETEMP`) and merged into `calib_monitor.ecsv`.
+`scripts/mosfire/thermal_defaults.py` (output
+`mosfire/monitor/thermal_defaults_K.json`, figure
+`docs/figures/mosfire_thermal_eps_K.png`) gives the following.
+
+- **Nights.** 55 K nights carry a night thermal row: 21 are fitted, 33
+  have only twilight frames (most K standards are taken at dawn or dusk)
+  and 1 is noise-limited (K-8).
+- **Clip.** One 3-MAD pass per era (D22) leaves out three nights: the
+  2016-01-23 night (0.80), 2020-01-01 (0.30, three frames) and
+  2022-03-25 (0.11).
+- **Era values.** 2012-2016: eps_eff = **0.240** (6 nights, MAD 0.028).
+  2017-2025: **0.212** (12 nights, MAD 0.023). The 2025-on era has no
+  fitted night, so it takes `eps_eff` = 0.212, the nearest era, as the
+  throughput does.
+- **Correlation.** None with `TUBETEMP`: pooled with the era offsets
+  removed, the slope is -0.001 +- 0.004 per K (0.3 sigma, r = -0.07). Per
+  era it is -0.007 +- 0.010 and -0.0005 +- 0.004 per K. So D60's T =
+  `TUBETEMP` is not contradicted.
+- **Constancy.** At fixed `TUBETEMP`, eps_eff scatters by 0.032 (1.4826
+  MAD), i.e. **14 percent** night to night. One kept night is outside
+  the 3-MAD band about the line: 2022-03-24 (0.134). That night and
+  2022-03-25 are the two low-throughput nights in the throughput table,
+  but no cause is known.
+- **T_amb.** The default T_amb is the median `TUBETEMP` of the 475
+  on-sky K frames of the sample, **1.42 C**. The 5-95 percent range is
+  -2.5 to +3.7 C, and the full range -5.5 to +4.9 C. Over those ranges
+  the term moves by -28 to +20 percent and -44 to +32 percent, about 8
+  percent per degree.
+
+`THERMAL` in the instrument module carries these values (no longer
+provisional), and the schema and API note state the spread, including
+the 14 percent at fixed `TUBETEMP`. `THERMAL_MIN_SNR` is referred to
+`eps_eff`, so the fits were redone at 0.212; that brought two more
+frames of 2012-11-28 above the cut (0.204 -> 0.239). The values sit
+above the provisional 0.15, which was fitted to XTcalc's May-2012 sky.
+Our own frames with XTcalc's `T_sys` gave about 0.19, and the measured
+K throughput, about 12 percent below XTcalc at 2.30-2.40 um, raises
+that by the same factor. In the XTcalc attribution, Gemini alone would
+raise the K = 20 S/N x1.94 over XTcalc's measured sky, and the fitted
+thermal term brings it back down x0.55 (net 1.07): the term reproduces
+XTcalc's measured 2012 K sky to within about 10 percent.
+
 **P14 = D61 (Q61, agreed), sky continuum excess.** Between the OH lines the measured sky
 exceeds the Gemini model by 1.05-1.5x in J (1.14-1.34x on 2022-04-09) and
 2.4-3.5x in H, while Y agrees; a single `sky_scale` cannot fit lines and
@@ -2098,6 +2152,45 @@ those 8 long frames, stacked, with the CDS pedestal from the raw
 reference pixels (a 13 ADU offset would lower it by 0.2); the standards'
 7-25 s long2pos frames are not used (percentile noise bias, and the 0.7"
 bars beside a bright A0V read +4 units of scattered starlight).
+
+*K as built, in part (S25c, 2026-12-08; validation and the excess curve
+wait for the K validation nights):*
+
+- **Item 1.** 54 K rows: 53 wide-slit, 46 usable, 38 in the era curves
+  (16 in 2012-2016, 22 in 2017-2025).
+  - `excluded_3mad`, one fresh pass: HD 114381 2014-02-13, HD 189920
+    2014-06-06, HD 111744 2016-01-08 (pointing: the star is off the slit
+    in 4 of 6 frames), HD 47944 2018-01-09, HD 65158 2020-11-26, HD 97516
+    2022-02-23, and HD 74721 2022-03-24 and 03-25.
+  - 7 rows are `excluded_nonlinear`; 1 is `narrow`.
+  - Band medians: 0.317 and 0.319 over 19800-23700 A. Nodes at
+    20500/21500/23000 A: 0.329/0.345/0.279 and 0.331/0.3465/0.280.
+  - Trend: MAD 2.4 and 1.2 percent, slopes -0.6 +- 1.5 and +0.1 +- 0.1
+    percent per year. K has no era step, unlike J. Residuals against PWV
+    are 1.6 sigma, against airmass 0.4 sigma.
+  - Figure: `docs/figures/mosfire_throughput_trend_K.png`.
+  - There is no K standard after 2025-04, so `compute` uses the 2017-2025
+    curve there with a warning. The files carry `mosfire-2026.10-dev`.
+- **Item 2.**
+  - Fixture: `reference_K.json` from `examples/K_point.json` (K = 20 AB,
+    0.7", 4 x 120 s: S/N 1.71 per pixel).
+  - `compare_xtcalc.py --band K`: ours/XTcalc 0.46 through 0.7" and 0.55
+    through 1.0". The large steps are the slit and aperture loss (0.56),
+    the extraction pixels (0.81) and the throughput (0.92).
+  - XTcalc has no thermal term: its measured May-2012 K sky holds it. The
+    attribution now has explicit D61-excess and D60-thermal steps, which
+    together give the sky step a net x1.07.
+  - The thermal term has its per-era defaults (9.5, S25c).
+- **Item 3.** Pending: the K validation nights (2020-12-09 GD153 /
+  J0313-1806, 2021-04-18 P330E / J1342+0928, `nights_validation_K.csv`).
+  Fallback: Per-emb 25 on 2019-10-13.
+- **Item 5.** Pending. `measure_sky_excess.py --band K` subtracts the D60
+  term per frame (era `eps_eff` at the frame's `TUBETEMP`) and flags the
+  curve `thermal_subtracted`. The only long K frames so far are the two
+  119 s Per-emb 25 frames of 2019-10-13 (Moon full, 68 deg up). Their
+  non-thermal excess is about 1 Gemini unit (band median 1.1), and the
+  thermal model matches the 2.30-2.40 um floor (20-40 units) within +-1.5
+  units. The curve waits for the validation night's long frames, as in H.
 
 ### 9.9 Items still to verify
 

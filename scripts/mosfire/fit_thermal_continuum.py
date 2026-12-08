@@ -262,13 +262,20 @@ def main_monitor(date, band='K', monitor_file=None, harvest_dir=None):
                                'harvest_curve': curve}
     out.write(mfile, format='ascii.ecsv', overwrite=True)
     night_row = [r for r in fit if r['metric'] == 'thermal_eps_eff' and r['frame'] == 'night'][0]
-    resid = [r for r in fit if r['metric'] == 'thermal_fit_resid'][0]
+    resid = [r for r in fit if r['metric'] == 'thermal_fit_resid']
     cards = json.loads(night_row['cards'])
-    print(f"{date} {band}: TUBETEMP {night_row['tube_temp_C']:.2f} C (T {cards['T_K']} K) -> eps_eff {night_row['value']:.3f}"
-          f" (MAD {night_row['err']:.3f}) over {night_row['n']} frame(s); {cards['eps_eff_at_default_T']:.3f} at "
-          f"{cards['T_default_K']} K; fit residual rms {resid['value']:.3f}; T_sys night/used "
-          f"{cards.get('tsys_night_over_used')}")
-    print('  per frame: ' + ', '.join(f"{r['frame']} {r['value']:.3f}" for r in fit
+
+    def fmt(v, spec='.3f'):
+        return '-' if v is None else format(v, spec)
+    if night_row['value'] is None:               # twilight-only or noise-limited night: no fitted value
+        print(f"{date} {band}: TUBETEMP {fmt(night_row['tube_temp_C'], '.2f')} C (T {cards.get('T_K')} K) -> "
+              f"no eps_eff ({night_row['flag']})")
+    else:
+        print(f"{date} {band}: TUBETEMP {fmt(night_row['tube_temp_C'], '.2f')} C (T {cards['T_K']} K) -> eps_eff "
+              f"{night_row['value']:.3f} (MAD {fmt(night_row['err'])}) over {night_row['n']} frame(s); "
+              f"{fmt(cards.get('eps_eff_at_default_T'))} at {cards.get('T_default_K')} K; fit residual rms "
+              f"{fmt(resid[0]['value'] if resid else None)}; T_sys night/used {cards.get('tsys_night_over_used')}")
+    print('  per frame: ' + ', '.join(f"{r['frame']} {fmt(r['value'])}" for r in fit
                                       if r['metric'] == 'thermal_eps_eff' and r['frame'] != 'night'))
     print(f'wrote {len(fit)} thermal row(s) into {mfile}')
     return 0

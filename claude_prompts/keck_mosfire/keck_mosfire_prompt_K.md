@@ -1032,3 +1032,235 @@ from the clean commit `747ce2e`.
   already on the bucket, so no download Job). Then I sync, verify (digest
   `d86bc69b...`, pin `486a92e`), compare with the local reruns (0.3191,
   0.3192), merge, and go on to the K product.
+
+### 2026-12-08 (Prompt #3 / S25c, sweep 1: 20191230 and 20220313 reduced on 0.2.13, verified, merged; K batches done)
+
+Session on Claude Opus 5.5. The user launched the night Job from
+`sweep1_K.csv` on image 0.2.13 (`sha256:d86bc69b...`, pin `486a92e`).
+Complete 2/2 in 14 min.
+
+- **Sync.** First, the local products of both nights were parked as
+  `<night>/K_local_0.2.12_rerun` (the pull skips same-size files). Then
+  `s3_sync.py pull mosfire/<night>/K` and `pull runs/keck-etcs-nights`.
+- **Verify.** `verify_nights.py 20191230 20220313 --band K --digest
+  sha256:d86bc69b... --pin 486a92e...`: **ALL OK**. Both nights: image
+  0.2.13, 7 products match their sha256, one harvest row each.
+  - 20191230: wall 671 s, peak 8.1 GiB.
+  - 20220313: wall 740 s, peak 8.1 GiB.
+- **Against the local reruns** (`thru_median_common`):
+
+  | Night | Pod 0.2.13 | Local | Difference |
+  |---|---|---|---|
+  | 20191230 | 0.31890 | 0.31906 (image 0.2.12) | -0.05% |
+  | 20220313 | 0.32004 | 0.31921 (checkout) | +0.26% |
+
+  The differences come from the PWV fit (0.64 against 0.66 mm, and 1.74
+  against 1.46 mm), which is inside the night-to-night scatter.
+  20220313's bar-25 transfer now runs in the pod, so the PypeIt fix
+  works in the image.
+- **Merge.** `harvest_sens.py --merge` of the two harvests:
+  `standards.ecsv` 107 -> **109** rows, plus two curves;
+  `calib_monitor.ecsv` 25971 -> 26448 rows (+230 and +247);
+  `index.yaml` updated.
+- **K table** (`batch_summary.py --band K`): 54 rows, 53 wide-slit,
+  **46 wide-slit usable**. Era medians before the 3-MAD rule:
+  - 2012-2016: **0.3165** (MAD 4.9%, n 19);
+  - 2017-2025: **0.3161** (MAD 2.4%, n 27).
+- **Checks.** pytest 159 passed; `check_docs.py` ALL CHECKS PASS.
+- **Batches.** K batches are done: 46 usable wide-slit rows over two
+  eras. 20170213 and 20190615 are retired as data failures (see batch 1).
+  The census has no 2025-on K standards, so that era falls back as in H.
+  I go on to the product.
+
+### 2026-12-08 (Prompt #3 / S25c: K product, trend and thermal defaults done; K fixture and XTcalc comparison; excess curve and validation wait for the validation nights)
+
+Session on Claude Opus 5.5. K-9, K-10 and K-11 are still unanswered, so
+the defaults stand: (a), (a), and K-11 not applied (it is data-only).
+
+**Product.** `combine_throughput.py --group K --dev`:
+
+- `mosfire_thru_K_2012-2016.ecsv`: 16 standards, 3 `excluded_3mad`;
+  band median 0.317 over 19800-23700 A.
+- `mosfire_thru_K_2017-2025.ecsv`: 22 standards, 5 excluded; 0.319.
+- The `excluded_3mad` rows: HD 114381 2014-02-13, HD 189920 2014-06-06,
+  HD 111744 2016-01-08 (K-9's pointing night: the 3-MAD rule takes it,
+  as K-9 (a) expected), HD 47944 2018-01-09, HD 65158 2020-11-26, HD
+  97516 2022-02-23, HD 74721 2022-03-24 and 03-25.
+- No 2025-on standard, so that era falls back to 2017-2025 with a
+  warning.
+- `compute` now uses these curves for K. Tests: K now runs on its era
+  curves as H does; Y is the only band left on placeholder throughput.
+
+**Trend.** `plot_throughput_trend.py --group K` writes
+`docs/figures/mosfire_throughput_trend_K.png`.
+
+- Era medians of `thru_common`: 0.3174 (n 16, MAD 2.4%) and 0.3191 (n 22,
+  MAD 1.2%).
+- Slopes: -0.57 +- 1.53 and +0.09 +- 0.14 % per year.
+- zp_mid: 19.442 and 19.448.
+- Residuals: PWV 1.6 sigma, airmass 0.4 sigma.
+- No era step in K.
+
+S25c verify: 38 wide-slit standards in the curves over 2 eras (>= 10);
+era medians inside 0.16-0.51.
+
+**Thermal defaults.**
+
+1. **T_sys correction (K-6).** The pods converted `sky_continuum_above`
+   with the provisional XTcalc K curve (`cards['tsys']` says so), since
+   no K era curve existed yet.
+   - `scripts/mosfire/retsys_thermal_rows.py` (new) rescales those rows
+     per 100 A bin by T_prov/T_era (filter-free; the filter cancels):
+     1.04-1.18, median 1.12. In the last bin the ratio is held at the
+     era curves' end (23923 A).
+   - Checked against an exact recomputation of 2022-03-13 from the raw
+     frames (`harvest_sens.py monitor`): the bins agree within 1%,
+     except the last two (1.5% and 5%). The night's eps_eff is 0.250
+     against 0.252.
+   - 2019-10-13 (not on the bucket; the old harvest is kept as
+     `harvest_pre_S25c/`) was recomputed from its raw frames.
+   - Every K night was refitted (`fit_thermal_continuum.py --monitor`)
+     and merged into `calib_monitor.ecsv` (26448 -> 26630 rows; +182 for
+     2019-10-13). Only K `sky_continuum_above` and thermal rows changed;
+     `standards.ecsv` was kept byte-identical.
+2. **Two of my own mistakes, both repaired before the merge.**
+   - The first rescale assigned the longer JSON into ECSV's fixed-width
+     `cards` column, which truncated it and lost `floor_sigma` (the
+     noise cut). The rows were restored from the merged table and the
+     script now edits the column as a list.
+   - That restore turned masked `cards` cells into `'0'` (2191 cells);
+     they were masked again.
+   - A class-by-class diff of `calib_monitor.ecsv` against its
+     pre-session state confirms the result.
+3. **Bug fix.** `fit_thermal_continuum.py --monitor` crashed in its
+   summary print on twilight or noise-limited nights, after writing the
+   file. Fixed.
+4. **The defaults.** `scripts/mosfire/thermal_defaults.py` (new) reads
+   the merged table and writes `mosfire/monitor/thermal_defaults_K.json`
+   and `docs/figures/mosfire_thermal_eps_K.png`.
+   - 55 nights with a night row: 21 fitted, 33 twilight-only, 1
+     noise-limited (20241224).
+   - One 3-MAD pass per era (raw MAD, as `combine.py`):
+     - **2012-2016: 0.240** (6 of 7 kept; 20160123 at 0.80 excluded);
+     - **2017-2025: 0.212** (12 of 14 kept; 20200101 at 0.30 and
+       20220325 at 0.11 excluded).
+   - The overall median is 0.228. The 2025-on era takes `eps_eff` = 0.212
+     (nearest era, as for throughput).
+   - **No correlation with TUBETEMP:** -0.001 +- 0.004 per K (0.3 sigma)
+     pooled; per era -0.007 +- 0.010 and -0.0005 +- 0.004.
+   - **At fixed TUBETEMP, eps_eff scatters by 14%** (0.032).
+     2022-03-24 (0.134) lies outside the 3-MAD band about the line. It
+     and 03-25 are both low-throughput nights, cause unknown. This is
+     stated in the design.
+   - **T_amb: 1.42 C**, the median TUBETEMP of the 475 on-sky K frames.
+     The 5-95% range is -2.5 to +3.7 C, the full range -5.5 to +4.9 C;
+     over those ranges the term moves -28/+20% and -44/+32%, about 8%
+     per degree.
+5. **Self-consistency.** `THERMAL_MIN_SNR` is referred to `eps_eff`.
+   After `eps_eff` went to 0.212 I refitted once more: 2012-11-28 gained
+   two frames (0.204 -> 0.239). The 2012-2016 median moved 0.225 ->
+   0.240; nothing else changed. A further pass changes nothing, because
+   the cut does not use the era values.
+6. **Where the values go.** `THERMAL` in `mosfire.py`:
+   - `eps_eff_by_era` {2012-04..2016-09: 0.240, 2017-02..2025-02: 0.212};
+   - `eps_eff` 0.212; `T_amb_K` 274.57;
+   - `T_amb_range_C` (-5.52, 4.86) and `T_amb_p05_p95_C`;
+   - `provisional` False, with provenance.
+
+   The schema `ambient_temp_C` description and the WMKO note give the
+   spread honestly, including the 14%; the warning list no longer has
+   "provisional thermal". `test_thermal_background_d60` was updated.
+7. **Fixtures.** They moved through the thermal term (K-2 (a)):
+   - `thermal_e` rose 20-33% in J, J2, line and H;
+   - H's `sky_e` is identical, because its excess curve holds the
+     thermal part;
+   - J and line `sky_e` moved by at most 1.4e-5 at 1.35 um, and the S/N
+     medians by under 1e-7.
+
+   I regenerated them with a CHANGES note, as K-5 (a) decided. S25c's
+   "other bands' fixtures unchanged" therefore holds for every number
+   except `thermal_e` and the 1e-5 red-end `sky_e` of J.
+
+**K fixture.** `reference_K.json` from `examples/K_point.json`, added to
+`FIXTURES`. K = 20 AB, 0.7", 4 x 120 s: S/N per pixel 1.71. Warnings:
+no K excess curve yet; era fallback; throughput held at the edge above
+23923 A.
+
+**XTcalc for K.** `compare_xtcalc.py --band K` writes
+`xtcalc_{comparison,attribution}_K.ecsv` under
+`$KECK_ETCS_DATA/external/xtcalc/comparison/`.
+
+- The PDF worked example still passes (S/N within 10%).
+- Ours/XTcalc: 0.46 through 0.7", 0.55 through 1.0".
+- XTcalc's K thermal handling: there is no term. Its May-2012 measured
+  K sky holds the thermal emission.
+- The attribution gained explicit steps "+ continuum excess (D61)" and
+  "+ thermal grey body (D60)". At K = 20 through 0.7": Gemini alone x1.94,
+  then thermal x0.551, a net x1.07. So the fitted term reproduces
+  XTcalc's measured K sky to within about 10%. The large remaining steps
+  are the slit and aperture loss (0.56), the extraction pixels (0.81)
+  and the throughput (0.92).
+- The J and H tables were not regenerated. They will gain the two rows,
+  no-ops for J, at their next run.
+
+**K sky-excess curve: machinery done, curve not written.**
+`measure_sky_excess.py` adds the D60 grey body (era eps_eff at the
+frame's TUBETEMP) to the model when `--subtract-thermal` is set (default
+for K), and writes `thermal_subtracted: true` plus the parameters into
+the meta, which `etc.py` already honours.
+
+- The K sample has almost no long frames: of the 2194 frames in the K
+  run manifests (flats and arcs included), only 2 on-sky
+  frames are >= 60 s (Per-emb 25, 2 x 119 s, 2019-10-13). The standards'
+  1.5-9 s long2pos frames are what H showed cannot measure the floor.
+- Trial on 2019-10-13 (`--no-write`; 1.5" slit, Moon full and 68 deg
+  up): the non-thermal excess is about 1 Gemini unit (band median 1.12;
+  2.2-4.7 at the blue edge below 2.0 um). At 2.30-2.40 um the thermal
+  model matches the 20-40 unit floor within +-1.5 units.
+- As in H, the curve should come from the validation night's long
+  science frames.
+
+**Validation: waits for the launch.** `nights_validation_K.csv` (20201209
+GD153 / z7_J0313-1806, 20210418 P330E / z7_J1342+0928; both 1" long
+slit, `spec2d = 1`) is not on the bucket. Both nights need the download
+Job, then a night Job (image 0.2.13 has `--findobj-snr` and the advisory
+`thru_median` gate for narrow standards). The fallback (Per-emb 25,
+2019-10-13) has no K sensfunc of its own.
+
+**9.8 checklist lines for K (the design has "K as built, in part"):**
+
+| Item | Status | Detail |
+|---|---|---|
+| 1. Trend table and plot | done | 38 standards over 2 eras; medians 0.317 and 0.319; MAD 2.4 and 1.2% |
+| 2. compute(), fixture, XTcalc, thermal term | done | `reference_K.json`; ours/XTcalc 0.46-0.55; per-era thermal defaults |
+| 3. Validation (20%; 2.30-2.40 um continuum within 30%) | pending | the validation nights |
+| 4. Footprint, LSF, monitor lines | done | S23d footprint and 0.7" LSF; K monitor lines frozen in prompt 2 |
+| 5. Sky-excess curve | pending | machinery and trial done; warning in place |
+| 6. Design "as built" | in part | 9.5 S25c paragraph; 9.8 "K as built, in part" |
+
+**Checks.** pytest 162 passed (3 deselected); `check_docs.py` ALL CHECKS
+PASS; `validate_manifests.py` OK; all 5 fixtures unchanged after
+regeneration.
+
+**Next (for the user):**
+1. Commit.
+2. Launch the K validation nights (no image build needed): the download
+   Job, `--collect`, then a night Job under its own name. The commands
+   are in the session reply, and in README section 7's validation-night
+   recipe with K for H and `completions: 2`.
+3. Then I sync, verify (0.2.13 digest and pin), harvest the narrow
+   standards, run `validate_j0841.py --band K` and the 2.30-2.40 um
+   continuum check, run `measure_sky_excess.py --band K` on the long
+   frames, regenerate `reference_K.json`, and finish the 9.8 K lines.
+
+**Learned about the repository:**
+- ECSV string columns read back fixed-width: editing a cell in place
+  truncates silently. Edit as a list and replace the column.
+- The thermal noise cut (`THERMAL_MIN_SNR`) depends on the instrument
+  default `eps_eff`. Changing the default changes which frames qualify,
+  so refit after changing it.
+- Most K standards are dawn or dusk frames: 33 of 55 nights have only
+  twilight continuum frames.
+- `harvest_sens.py --merge` re-orders `standards.ecsv` rows on a re-merge
+  (same content), so restore the file to keep a clean diff when only the
+  monitor changed.

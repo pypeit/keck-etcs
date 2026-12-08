@@ -88,7 +88,7 @@ import keck_etcs
 from keck_etcs import paths
 from keck_etcs.calib import monitor as mo
 from keck_etcs.calib.harvest import EFF_APERTURE, slit_from_decker
-from keck_etcs.core import atmosphere
+from keck_etcs.core import atmosphere, sky
 from keck_etcs.instruments.base import DATA_DIR
 from keck_etcs.instruments.mosfire import MOSFIRE, PLATESCALE
 
@@ -234,7 +234,7 @@ def slits_to_measure(manifest, decker):
     return [(None, width)] if width else []
 
 
-def measure_night(date, band, std, pwv_default, grid, site, min_texp=0.0):
+def measure_night(date, band, std, pwv_default, grid, site, min_texp=0.0, thermal=False):
     """Per-frame excess records of one night; ``None`` when the night has no usable products.
 
     Frames shorter than ``min_texp`` seconds are skipped before any processing: a
@@ -243,6 +243,11 @@ def measure_night(date, band, std, pwv_default, grid, site, min_texp=0.0):
     7-25 s frames (scattered starlight; the closed bars beside them carry
     2 e-/s), against 1.0 in the 179 s long-slit science frames of 2022-01-11
     (2026-11-03). The shipped curve rests on long science frames.
+
+    ``thermal`` (K, S25c): the D60 grey body (the era's ``eps_eff`` at the
+    frame's ``TUBETEMP``, the instrument default when the card is missing) is
+    added to the model before the floors, so ``excess`` is the non-thermal
+    excess that ``compute`` adds on top of its own thermal term.
     """
     night = paths.night_dir('mosfire', date, band=band)
     raw_dir = paths.night_dir('mosfire', date, 'raw', band=band)
@@ -273,6 +278,7 @@ def measure_night(date, band, std, pwv_default, grid, site, min_texp=0.0):
     gw = g['wave_A'][sel_g]
     step_g = float(np.median(np.diff(gw)))
     pwv, pwv_src = night_pwv(std, date_iso, band, pwv_default)
+    eps_th, t_def_th, _, _ = MOSFIRE.thermal_params(era)
     sci = night / 'redux' / 'Science'
     onsky = [f for f in m['frames'] if ('science' in f['frametype']) or ('standard' in f['frametype'])]
     from scipy.ndimage import gaussian_filter1d
@@ -336,6 +342,11 @@ def measure_night(date, band, std, pwv_default, grid, site, min_texp=0.0):
             continue
         sb_med = np.nanmedian(sb_stack, axis=0)
         model_med = np.where(np.isfinite(sb_med), np.nanmedian(model_stack, axis=0), np.nan)
+        tube = hdr.get('TUBETEMP')
+        tube = None if tube is None else float(tube)
+        if thermal:                              # D60 term at the frame's tube temperature, unattenuated
+            t_k = t_def_th if tube is None else tube + 273.15
+            model_med = model_med + sky.thermal_background(grid, eps_th, t_k)
         cen, meas_floor = binned_floor(grid, sb_med, lo, hi)
         _, model_floor = binned_floor(grid, model_med, lo, hi)
         recs.append({'frame': f['filename'], 'frametype': f['frametype'], 'target': f['target'], 'decker': f['decker'],
@@ -346,6 +357,7 @@ def measure_night(date, band, std, pwv_default, grid, site, min_texp=0.0):
                      'slit_width_arcsec': float(np.median(widths)), 'n_slits': len(sb_stack),
                      'pedestal_e_per_s': float(np.nanmedian(peds)) if np.isfinite(peds).any() else np.nan,
                      'closed_bar_e_per_s': float(np.nanmedian(cbars)) if np.isfinite(cbars).any() else np.nan,
+                     'tube_temp_C': np.nan if tube is None else tube, 'thermal_eps_eff': eps_th if thermal else 0.0,
                      'n_columns': int(n_cols), 'weight': texp * n_cols, 'sb': sb_med, 'model_sb': model_med,
                      'bin_A': cen, 'measured': meas_floor, 'model': model_floor, 'excess': meas_floor - model_floor})
     return {'night': date, 'era': era.name, 'pwv_mm': pwv, 'pwv_source': pwv_src, 'throughput_file': th['file'],
@@ -371,8 +383,13 @@ def main(argv=None):
     ap.add_argument('--no-write', action='store_true', help='report only; do not write the curve or index.yaml')
     ap.add_argument('--min-texp', type=float, default=MIN_EXPTIME_S,
                     help=f'skip frames shorter than this [s] (default {MIN_EXPTIME_S}; see measure_night)')
+    ap.add_argument('--subtract-thermal', dest='thermal', action='store_true', default=None,
+                    help='subtract the D60 thermal term from the excess (default: on for K, off otherwise)')
+    ap.add_argument('--no-subtract-thermal', dest='thermal', action='store_false')
     a = ap.parse_args(argv)
     band = a.band
+    if a.thermal is None:
+        a.thermal = MOSFIRE.group_of(band) == 'K'
     site = MOSFIRE.monitor['site']
     std = Table.read(DATA_DIR / 'mosfire' / 'throughput' / 'standards.ecsv', format='ascii.ecsv')
     lo, hi = MOSFIRE.band_window(band)
@@ -388,7 +405,7 @@ def main(argv=None):
     print(f'band {band}: {len(nights)} night(s): {" ".join(nights)}')
     per_night, frame_rows = [], []
     for n in nights:
-        r = measure_night(n, band, std, a.pwv_default, grid, site, min_texp=a.min_texp)
+        r = measure_night(n, band, std, a.pwv_default, grid, site, min_texp=a.min_texp, thermal=a.thermal)
         if r is None:
             print(f'{n}: no products (run_manifest.json or Calibrations missing); skipped')
             continue
@@ -407,6 +424,7 @@ def main(argv=None):
                                    'moonlit': f['moonlit'], 'slit_width_arcsec': f['slit_width_arcsec'],
                                    'n_slits': f['n_slits'], 'pedestal_e_per_s': f['pedestal_e_per_s'],
                                    'closed_bar_e_per_s': f['closed_bar_e_per_s'],
+                                   'tube_temp_C': f['tube_temp_C'], 'thermal_eps_eff': f['thermal_eps_eff'],
                                    'wave_A': float(c), 'measured': me, 'model': mo_, 'excess': ex})
         r['used'], r['twilight_excluded'], r['skipped'] = used, twi, skipped
         per_night.append(r)
@@ -494,6 +512,12 @@ def main(argv=None):
         'frames': f'all non-twilight on-sky frames (Sun below -18 deg at mid-exposure) of >= {a.min_texp:g} s; objects masked to +-3 FWHM; '
                   'long2pos masks measured in their narrowest bars',
         'min_exptime_s': a.min_texp,
+        'thermal_subtracted': bool(a.thermal),
+        'thermal': ({'rule': 'model floor includes the D60 grey body eps_eff(era) x P_ph(TUBETEMP of the frame), '
+                             'unattenuated by T_atm; the curve is the non-thermal excess (S25c)',
+                     'eps_eff_by_era': dict(MOSFIRE.thermal.get('eps_eff_by_era') or {}),
+                     'eps_eff': MOSFIRE.thermal.get('eps_eff'), 'T_default_K': MOSFIRE.thermal.get('T_amb_K')}
+                    if a.thermal else None),
         'pedestal': f'per frame, the raw reference pixels + {REF_OFFSET_ADU:g} ADU times the gain (module docstring); '
                     f'an offset of {REF_PEDESTAL_UNC_ADU:g} ADU instead would lower the floor of a 179 s frame by '
                     f'about 0.2 units',

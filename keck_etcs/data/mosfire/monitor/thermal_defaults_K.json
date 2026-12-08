@@ -1,0 +1,114 @@
+{
+ "script": "scripts/mosfire/thermal_defaults.py",
+ "table": "calib_monitor.ecsv",
+ "clip": {
+  "mad_clip": 3.0,
+  "min_for_clip": 3,
+  "mad": "raw (D22)"
+ },
+ "eras": {
+  "2012-2016": {
+   "n_fitted": 7,
+   "n_kept": 6,
+   "clip_ref_median": 0.2405,
+   "clip_ref_mad": 0.0319,
+   "eps_eff": 0.2396,
+   "mad": 0.0275,
+   "excluded": [
+    [
+     "20160123",
+     0.802
+    ]
+   ],
+   "tube_C_median_of_nights": -0.62
+  },
+  "2017-2025": {
+   "n_fitted": 14,
+   "n_kept": 12,
+   "clip_ref_median": 0.2119,
+   "clip_ref_mad": 0.0265,
+   "eps_eff": 0.2119,
+   "mad": 0.0233,
+   "excluded": [
+    [
+     "20200101",
+     0.303
+    ],
+    [
+     "20220325",
+     0.113
+    ]
+   ],
+   "tube_C_median_of_nights": 0.66
+  },
+  "2025-on": {
+   "n_fitted": 0
+  }
+ },
+ "eps_eff_overall": 0.2277,
+ "tubetemp": {
+  "median_C": 1.42,
+  "p05_p95_C": [
+   -2.53,
+   3.73
+  ],
+  "range_C": [
+   -5.52,
+   4.86
+  ],
+  "n_frames": 475,
+  "n_nights": 55,
+  "term_change": {
+   "p05": -0.278,
+   "p95": 0.204,
+   "min": -0.439,
+   "max": 0.318,
+   "per_K": 0.084
+  }
+ },
+ "correlation": {
+  "pooled_era_offsets_removed": {
+   "n": 18,
+   "slope_per_K": -0.0010507501366367378,
+   "slope_err": 0.003494052212471979,
+   "intercept": 3.002926511408942e-05,
+   "pearson_r": -0.07496976715114637,
+   "p": 0.7674964665456473,
+   "resid_rms": 0.03265745790424722,
+   "resid_mad_sigma": 0.03249323478506104
+  },
+  "per_era": {
+   "2012-2016": {
+    "n": 6,
+    "slope_per_K": -0.0065974101708582466,
+    "slope_err": 0.010065722768783272,
+    "intercept": 0.23380018651008494,
+    "pearson_r": -0.3114200830681368,
+    "p": 0.5479710195396651,
+    "resid_rms": 0.027935022339117616,
+    "resid_mad_sigma": 0.025183256315878276
+   },
+   "2017-2025": {
+    "n": 12,
+    "slope_per_K": -0.0005176044094053086,
+    "slope_err": 0.0041052819928100144,
+    "intercept": 0.21336604816253812,
+    "pearson_r": -0.03983914894887735,
+    "p": 0.9021655250088177,
+    "resid_rms": 0.03418707432968128,
+    "resid_mad_sigma": 0.03249634872658966
+   }
+  }
+ },
+ "constancy": {
+  "resid_mad_raw": 0.0219,
+  "band_3mad": 0.0657,
+  "frac_scatter": 0.143,
+  "outside_after_slope": [
+   [
+    "20220324",
+    -0.079
+   ]
+  ]
+ }
+}

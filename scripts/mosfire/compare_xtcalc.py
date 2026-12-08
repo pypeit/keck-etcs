@@ -70,7 +70,7 @@ from scipy.io import readsav
 
 import keck_etcs
 from keck_etcs import etc, paths
-from keck_etcs.core import atmosphere, lsf
+from keck_etcs.core import atmosphere, lsf, sky as ksky
 from keck_etcs.instruments.mosfire import MOSFIRE
 
 H_ERG_S = 6.626068e-27
@@ -203,8 +203,18 @@ def ours_raw(band='J'):
     g = MOSFIRE.sky_grid()
     tr, _ = atmosphere.interp_grid(g['trans'], g['airmass'], g['pwv_mm'], 1.2, 1.6)
     sky, _ = atmosphere.interp_grid(g['skybg'], g['airmass'], g['pwv_mm'], 1.2, 1.6)
+    # the additive terms compute puts on top of the Gemini sky, as compute does: the D61 excess (minus the
+    # default thermal term when the curve was measured with it inside) and the D60 grey body (S25c)
+    eps, t_k, _, _ = MOSFIRE.thermal_params(era)
+    w = g['wave_A']
+    b_th = ksky.thermal_background(w, eps, t_k)
+    ex = MOSFIRE.sky_excess(band)
+    excess = np.zeros_like(w) if ex is None else np.interp(w, ex['wave_A'], ex['excess'])
+    if ex is not None and not ex['meta'].get('thermal_subtracted', False):
+        excess = excess - b_th
     return {'tp': (f['wave_A'] / 1e4, tp), 'trans': (g['wave_A'] / 1e4, np.clip(tr, 0, 1)),
-            'sky': (g['wave_A'] / 1e4, np.clip(sky, 0, None))}
+            'sky': (g['wave_A'] / 1e4, np.clip(sky, 0, None)), 'excess': (w / 1e4, excess),
+            'thermal': (w / 1e4, b_th), 'thermal_params': (eps, t_k), 'has_excess': ex is not None}
 
 
 def ours_inputs(slit, mag, band='J'):
@@ -223,6 +233,7 @@ def chain(slit, mags, ours, band='J'):
     conv = lambda raw: mosfire_resolution(raw[0], raw[1], center, R, disp)[1][np.flatnonzero(
         mosfire_resolution(*xi['raw']['filter'], center, R, disp)[1] > 0.1)]
     tp_o, tr_o1, tr_o, sky_o = conv(ours['tp']), None, conv(ours['trans']), conv(ours['sky'])
+    ex_o, th_o = conv(ours['excess']), conv(ours['thermal'])
     g = MOSFIRE.sky_grid()
     tr10, _ = atmosphere.interp_grid(g['trans'], g['airmass'], g['pwv_mm'], 1.0, 1.6)
     tr_o1 = conv((g['wave_A'] / 1e4, np.clip(tr10, 0, 1)))
@@ -252,6 +263,10 @@ def chain(slit, mags, ours, band='J'):
         run('atmosphere: XTcalc airmass 1.0 -> Gemini grid at 1.0', plain, T_atm=tr_o1)
         run('atmosphere: airmass 1.0 -> 1.2', plain, T_atm=tr_o)
         run('sky: MOSFIRE 2012 -> Gemini (X 1.2, PWV 1.6)', plain, B=sky_o)
+        run('sky: + continuum excess (D61)' + ('' if ours['has_excess'] else ' (none for this band)'), plain,
+            B=sky_o + ex_o)
+        run(f'sky: + thermal grey body (D60, eps_eff {ours["thermal_params"][0]:.3f} at '
+            f'{ours["thermal_params"][1] - 273.15:.2f} C)', plain, B=sky_o + ex_o + th_o)
         run(f'detector: RN 3.75 -> {rn_o:.1f} e-, dark 0.005 -> {d_o}', plain, rn=rn_o, dark=d_o)
         run(f'extraction: theta/0.18 = {theta / PIX:.2f} -> {n_o} pix of 0.1798"', plain, n_spat=n_o, p=p_o)
         run(f'slit x aperture loss 1 -> {f_ap:.3f}', plain, f_ap=f_ap)

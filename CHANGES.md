@@ -10,6 +10,37 @@ fed it.
 
 ## Code (unreleased, after 0.2.5)
 
+- **K product and thermal defaults (S25c, after the sweep; no new image needed):**
+  - K era curves: `mosfire_thru_K_2012-2016.ecsv` and
+    `mosfire_thru_K_2017-2025.ecsv` (`mosfire-2026.10-dev`), replacing the
+    provisional K curve in `compute`.
+  - Trend figure: `mosfire_throughput_trend_K.png`.
+  - Tests: Y is now the only band on placeholder throughput.
+  - `THERMAL`:
+    - per-era `eps_eff`: 0.240 (2012-2016), 0.212 (2017-2025, and the
+      fallback);
+    - `T_amb` 274.57 K (1.42 C, the median TUBETEMP of the K sample);
+    - TUBETEMP range -5.5 to +4.9 C;
+    - no longer provisional, so no PROVISIONAL thermal warning in K.
+  - The schema and the API note state the spread, including the 14
+    percent night-to-night scatter at fixed TUBETEMP.
+  - `scripts/mosfire/thermal_defaults.py` (new): per-era eps_eff, the
+    TUBETEMP statistics and the correlation, from `calib_monitor.ecsv`.
+    Output: `thermal_defaults_K.json` and `mosfire_thermal_eps_K.png`.
+  - `scripts/mosfire/retsys_thermal_rows.py` (new): the pods'
+    `sky_continuum_above` rows re-expressed with the era T_sys (K-6).
+  - `fit_thermal_continuum.py --monitor`: the summary print no longer
+    crashes on a night without a value.
+  - `measure_sky_excess.py`: `--subtract-thermal` (default on for K)
+    puts the D60 term in the model, and writes the meta
+    `thermal_subtracted`.
+  - `compare_xtcalc.py`: explicit D61-excess and D60-thermal steps in the
+    attribution, plus the K tables.
+  - Fixtures: `reference_K.json` added; the others regenerated for the
+    new thermal constants (see Regression fixtures).
+  - Merges: `standards.ecsv` 109 rows (sweep 1: 20191230, 20220313).
+    `calib_monitor.ecsv`: K continuum and thermal rows refitted;
+    2019-10-13 added.
 - **0.2.13 (K batch 1, S25c):** PypeIt pin moved to `etc-fixes` `486a92e`
   (`KeckMOSFIRESpectrograph.long2pos_line_dispersion`: the long2pos_specphot
   wavelength transfer no longer gets a zero dispersion, and an infinite RMS,
@@ -674,6 +705,8 @@ All images are under `gitlab-registry.nrp-nautilus.io/profx/`. Checks:
 
 ## Regression fixtures
 
+- 2026-12-08: regression fixtures regenerated (keck_etcs 0.2.13, throughput mosfire-2026.10, mosfire-2026.10-dev): S25c: reference_K.json frozen from examples/K_point.json on the K era curves (mosfire_thru_K_2017-2025 for the default date: era 2025-04.. falls back with a warning) and the S25c thermal defaults; no K sky-excess curve yet (it waits for the K validation night); J, J2, line and H unchanged
+- 2026-12-08: regression fixtures regenerated (keck_etcs 0.2.13, throughput mosfire-2026.10, mosfire-2026.10-dev): S25c: the K thermal defaults fitted per era (eps_eff 0.240 / 0.212, T_amb 274.57 K from the K sample's median TUBETEMP, was 0.15 / 275.15 K). thermal_e changes 20-33 percent in every fixture; H's sky_e is unchanged (its excess curve holds the thermal part); J and line sky_e move by at most 1.4e-5 at 1.35 um, the S/N medians by under 1e-7 (K-5 (a)).
 - 2026-11-04: regression fixtures regenerated (keck_etcs 0.2.10, throughput mosfire-2026.10, mosfire-2026.10-dev): S25a (D60): new output thermal_e and input ambient_temp_C (null) in every fixture; H and J2 otherwise identical (the H excess curve already holds the default thermal term); J and J_line move only at the red end of J by the grey body itself, sky_e up to 4.7e-5 and S/N up to 5e-6 relative at 13.4-13.5 um, medians 3e-8 and 2e-7 (scripts/mosfire/thermal_fixture_impact.py)
 - 2026-11-04: regression fixtures regenerated (keck_etcs 0.2.10, throughput mosfire-2026.10, mosfire-2026.10-dev): H era curves rebuilt under the fresh-pass 3-MAD rule (Q&A H-5): 9 and 13 standards instead of 7 and 10, throughput +0.14 percent in 2017-2025
 - 2026-11-03: regression fixtures regenerated (keck_etcs 0.2.10, throughput mosfire-2026.10, mosfire-2026.10-dev): S24b: H era curves rebuilt with the merged 2016-01-08 row (7 and 10 standards) and the H sky continuum excess (D61, 1.0 Gemini units from the 2022-01-11 long frames) now in compute; J, J2 and line fixtures unchanged
