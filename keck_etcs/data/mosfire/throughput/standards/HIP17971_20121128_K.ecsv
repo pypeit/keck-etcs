@@ -14,7 +14,7 @@
 # - standards:
 #   - {date: '2012-11-28', koa_id: m121128_0318+m121128_0319+m121128_0364+m121128_0365, name: HIP17971}
 # - row: {airmass: 1.0163225, common_window_A: 19800-23700, date: '2012-11-28', exptime: 2.90958, filter: K, flag: 'pwv_extrapolated,narrow',
-#     image: local, image_digest: 'sha256:c9e01c3415afe8d5b5739e022c90600ebc7aa809275a9d89a4120dca49cc3f92', job_name: null, keck_etcs_git_sha: d34a000,
+#     image: local, image_digest: 'sha256:c9e01c3415afe8d5b5739e022c90600ebc7aa809275a9d89a4120dca49cc3f92', job_name: local, keck_etcs_git_sha: d34a000,
 #     keck_etcs_version: 0.2.6, koa_id: m121128_0318+m121128_0319+m121128_0364+m121128_0365, mjd: 56259.4216588275, numreads: 1, pwv_fit: 0.525598161705489,
 #     pypeit_git_sha: b0447b74ea01ac0ba8496817afaa336e573791c0, pypeit_version: 2.0.2.dev1223+gb0447b74e, s3_prefix: mosfire/20121128/K,
 #     sampmode: 2, seeing_fwhm_pix: 3.036442584543223, slit_length: 3.0, slit_width: 0.7, standard: HIP17971, std_class: A0V, std_model: vega_tspectool_vacuum.dat

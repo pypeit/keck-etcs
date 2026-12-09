@@ -12,8 +12,8 @@ files:
       XTcalc v2.3; 12 (airmass, PWV) grids, flux-conserving rebin to 0.05 nm over 950-2450 nm
   mosfire/throughput/standards.ecsv:
     calib_version: mosfire-2026.10-dev
-    created: '2026-12-09T20:31:32Z'
-    sha256: f6e929837139be2c03ebe961f492582773b6345b6852f20736009a7cfad8de00
+    created: '2026-12-09T21:30:07Z'
+    sha256: 795e814fe0074174ef2c97f59b89659e05606bfd86f0a79e40e24e2e42093409
     script: scripts/mosfire/harvest_sens.py --merge
     provenance: 110 per-standard rows harvested from PypeIt IR sensfuncs (keck_etcs.calib.harvest); curves
       in mosfire/throughput/standards/

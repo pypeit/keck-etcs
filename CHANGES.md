@@ -10,6 +10,23 @@ fed it.
 
 ## Code (unreleased, after 0.2.5)
 
+- **K report and harvest bookkeeping (2026-12-09; no new image needed):**
+  - `reports/Keck_MOSFIRE_K_report_20261209.md` (new), shown as
+    `docs/results_K.md` under "Calibration and validation"; figures from
+    `scripts/mosfire/make_report_K.py` (new) in
+    `reports/figures/mosfire_K_*.png`.
+  - Q&A K-11 (a): `scripts/mosfire/fix_harvest_meta_k11.py` (new) rewrote
+    once the curve metas whose `thru_curve_file` or `job_name` disagreed
+    with `standards.ecsv` (17 H curves, the 2012-11-28 K curve), and set
+    `job_name = local` on the two locally reduced 2012-11-28 rows. No
+    number changes. `verify_harvest.py` now fails only on the blank
+    `sampmode`/`numreads` of HD 109055 2022-03-12 K.
+  - `scripts/mosfire/era_curve_leave_one_out.py` (new): how much each used
+    standard moves its era curve (K: at most 0.35 percent).
+  - The XTcalc K comparison (`compare_xtcalc.py --band K`, outside git)
+    rerun with the K excess curve: keck_etcs/XTcalc 0.408 at 0.7" and
+    0.498 at 1.0" (K = 20 AB).
+
 - **K validation and K sky-excess curve (S25c, 2026-12-09; no new image needed):**
   - Validation night 2021-04-18 merged: P330E on the 1" slit (`narrow`,
     0.235; no part in the era curves, which are unchanged), its monitor

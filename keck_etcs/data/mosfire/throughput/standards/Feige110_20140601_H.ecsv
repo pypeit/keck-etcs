@@ -19,7 +19,7 @@
 #     keck_etcs_version: 0.2.8, koa_id: MF.20140601.51757.fits+MF.20140601.51787.fits+MF.20140601.51823.fits+MF.20140601.51865.fits+MF.20140601.51902.fits+MF.20140601.51937.fits+MF.20140601.52764.fits+MF.20140601.52821.fits+MF.20140601.52879.fits+MF.20140601.52943.fits+MF.20140601.53002.fits+MF.20140601.53064.fits,
 #     mjd: 56809.6062401475, numreads: 1, pwv_fit: 4.279320700470147, pypeit_git_sha: 5e92ff9416105763b1aae2ee39bde1fa8321c919, pypeit_version: 2.0.2.dev1224+g5e92ff941,
 #     s3_prefix: mosfire/20140601/H, sampmode: 2, seeing_fwhm_pix: 4.382243631564382, slit_length: 1.0, slit_width: 4.0, standard: Feige110,
-#     std_class: WD, std_model: fFeige110.dat, thru_curve_file: standards/Feige110_20140601.ecsv, thru_median_common: 0.3266550591935747,
+#     std_class: WD, std_model: fFeige110.dat, thru_curve_file: standards/Feige110_20140601_H.ecsv, thru_median_common: 0.3266550591935747,
 #     zp_hi: 19.46760688756022, zp_lo: 19.804592756314516, zp_mid: 19.78853175232771, zp_nodes_A: 15500/16500/17500}
 # - {pypeit_version: 2.0.2.dev1224+g5e92ff941}
 # - {keck_etcs_version: 0.2.8}

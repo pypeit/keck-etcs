@@ -14,11 +14,11 @@
 # - standards:
 #   - {date: '2012-11-28', koa_id: m121128_0320+m121128_0321+m121128_0366+m121128_0367, name: HIP17971}
 # - row: {airmass: 1.01611757, common_window_A: 14900-17800, date: '2012-11-28', exptime: 2.90958, filter: H, flag: 'pwv_weak,narrow',
-#     image: local, image_digest: 'sha256:c9e01c3415afe8d5b5739e022c90600ebc7aa809275a9d89a4120dca49cc3f92', job_name: null, keck_etcs_git_sha: d34a000,
+#     image: local, image_digest: 'sha256:c9e01c3415afe8d5b5739e022c90600ebc7aa809275a9d89a4120dca49cc3f92', job_name: local, keck_etcs_git_sha: d34a000,
 #     keck_etcs_version: 0.2.6, koa_id: m121128_0320+m121128_0321+m121128_0366+m121128_0367, mjd: 56259.42246338249, numreads: 1, pwv_fit: 1.0058742024606302,
 #     pypeit_git_sha: b0447b74ea01ac0ba8496817afaa336e573791c0, pypeit_version: 2.0.2.dev1223+gb0447b74e, s3_prefix: mosfire/20121128/H,
 #     sampmode: 2, seeing_fwhm_pix: 2.2836694445853345, slit_length: 3.0, slit_width: 0.7, standard: HIP17971, std_class: A0V, std_model: vega_tspectool_vacuum.dat
-#       H=7.981 (V_eq 7.98894), thru_curve_file: standards/HIP17971_20121128.ecsv, thru_median_common: 0.23813740255645513, zp_hi: 19.128149881304086,
+#       H=7.981 (V_eq 7.98894), thru_curve_file: standards/HIP17971_20121128_H.ecsv, thru_median_common: 0.23813740255645513, zp_hi: 19.128149881304086,
 #     zp_lo: 19.445651161570275, zp_mid: 19.471330961593967, zp_nodes_A: 15500/16500/17500}
 # - {pypeit_version: 2.0.2.dev1223+gb0447b74e}
 # - {keck_etcs_version: 0.2.6}

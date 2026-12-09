@@ -19,8 +19,8 @@
 #     keck_etcs_version: 0.2.8, koa_id: MF.20180109.34306.fits+MF.20180109.34326.fits+MF.20180109.34348.fits+MF.20180109.34384.fits+MF.20180109.34404.fits+MF.20180109.34428.fits,
 #     mjd: 58127.39775872833, numreads: 1, pwv_fit: 1.9250122715283506, pypeit_git_sha: 5e92ff9416105763b1aae2ee39bde1fa8321c919, pypeit_version: 2.0.2.dev1224+g5e92ff941,
 #     s3_prefix: mosfire/20180109/H, sampmode: 3, seeing_fwhm_pix: 8.73873623101175, slit_length: 1.0, slit_width: 4.0, standard: HD47944,
-#     std_class: A0V, std_model: vega_tspectool_vacuum.dat H=8.099 (V_eq 8.10694), thru_curve_file: standards/HD47944_20180109.ecsv, thru_median_common: 0.2982400454114285,
-#     zp_hi: 19.382695791365233, zp_lo: 19.707958351939187, zp_mid: 19.69882599211537, zp_nodes_A: 15500/16500/17500}
+#     std_class: A0V, std_model: vega_tspectool_vacuum.dat H=8.099 (V_eq 8.10694), thru_curve_file: standards/HD47944_20180109_H.ecsv,
+#     thru_median_common: 0.2982400454114285, zp_hi: 19.382695791365233, zp_lo: 19.707958351939187, zp_mid: 19.69882599211537, zp_nodes_A: 15500/16500/17500}
 # - {pypeit_version: 2.0.2.dev1224+g5e92ff941}
 # - {keck_etcs_version: 0.2.8}
 # - {harvest_keck_etcs_version: 0.2.8}

@@ -19,7 +19,7 @@
 #     job_name: keck-etcs-nights, keck_etcs_git_sha: 78e2058, keck_etcs_version: 0.2.8, koa_id: MF.20140606.21587.fits+MF.20140606.21619.fits+MF.20140606.21654.fits+MF.20140606.21694.fits+MF.20140606.21726.fits+MF.20140606.21762.fits+MF.20140606.32714.fits+MF.20140606.32737.fits+MF.20140606.32760.fits+MF.20140606.32790.fits+MF.20140606.32813.fits+MF.20140606.32837.fits,
 #     mjd: 56814.31510279417, numreads: 1, pwv_fit: 2.1809368247268224, pypeit_git_sha: 5e92ff9416105763b1aae2ee39bde1fa8321c919, pypeit_version: 2.0.2.dev1224+g5e92ff941,
 #     s3_prefix: mosfire/20140606/H, sampmode: 2, seeing_fwhm_pix: 4.038473833429201, slit_length: 1.0, slit_width: 4.0, standard: HD128039,
-#     std_class: A0V, std_model: vega_tspectool_vacuum.dat H=8.882 (V_eq 8.88994), thru_curve_file: standards/HD128039_20140606.ecsv,
+#     std_class: A0V, std_model: vega_tspectool_vacuum.dat H=8.882 (V_eq 8.88994), thru_curve_file: standards/HD128039_20140606_H.ecsv,
 #     thru_median_common: 0.34496678539735576, zp_hi: 19.48241316169133, zp_lo: 19.86891291577188, zp_mid: 19.85911076534534, zp_nodes_A: 15500/16500/17500}
 # - {pypeit_version: 2.0.2.dev1224+g5e92ff941}
 # - {keck_etcs_version: 0.2.8}

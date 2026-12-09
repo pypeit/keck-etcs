@@ -1444,3 +1444,106 @@ ALL CHECKS PASS; pytest 162 passed (3 deselected);
   median by 10 percent (as H-5 found for the throughput rows).
 - The thermal defaults and the excess curve must be built on the same
   floor definition; otherwise one double-counts the other.
+
+### 2026-12-09 (Prompt #4: the K-band report, a separate docs page with figures; K-11 (a) applied; prompt 4 complete)
+
+Session on Claude Opus 5.5.
+
+**Answers used.**
+- K-9 (a): no new gate for nights with one usable frame. The 3-MAD rule
+  handles them (2016-01-08 is `excluded_3mad`); the report names them.
+- K-10 (a): the 2 K monitor lines (20412.305, 21956.035 A) stay.
+- K-11 (a): applied with `scripts/mosfire/fix_harvest_meta_k11.py` (new;
+  dry run by default, `--apply` writes):
+  - 18 curve metas rewritten so `meta['row']` matches `standards.ecsv`:
+    17 H curves (`thru_curve_file` gains `_H`; HIP17971_H `job_name` too)
+    and `HIP17971_20121128_K.ecsv` (`job_name`);
+  - `job_name = local` on the two 2012-11-28 rows;
+  - `index.yaml` sha256 and time of `standards.ecsv` updated; the header
+    comment is kept.
+  No number changes. `verify_harvest.py` now fails on one row only: HD
+  109055 2022-03-12 K has blank `sampmode` and `numreads` (check 1). The
+  raw frames are not local, so the cause in the 0.2.12 harvest is not yet
+  traced. Left open, and named in the report.
+
+**Report.**
+- `reports/Keck_MOSFIRE_K_report_20261209.md` (new). It follows the H
+  report section by section, plus section 5 on the thermal term (D60),
+  12 sections in all.
+- `docs/results_K.md` (new, an `{include}` stub like `results_H.md`) is
+  in the "Calibration and validation" toctree of `docs/index.md`, and the
+  intro names the K report.
+- Figures: `scripts/mosfire/make_report_K.py` (new, from
+  `make_report_H.py`) writes `reports/figures/mosfire_K_{era_throughput,
+  monitor,sky_excess,validation,xtcalc_comparison,etc_example}.png` and
+  prints every table. The report also uses
+  `docs/figures/mosfire_throughput_trend_K.png` and
+  `mosfire_thermal_eps_K.png`.
+  - The monitor figure has a fourth panel: night eps_eff with the era
+    defaults, and the validation night marked.
+  - The sky-excess plot uses a symlog axis.
+  - The ETC example puts K beside H and J.
+- A local Sphinx build (`KECK_ETCS_DOCS_ALLOW_PYPEIT=1`, scratch output)
+  renders `results_K.html` with all 8 figures.
+
+**XTcalc K comparison rerun** with the K excess curve
+(`compare_xtcalc.py --band K`; outputs under `$KECK_ETCS_DATA`, not in
+git). At K = 20 AB, keck_etcs/XTcalc is now 0.408 (0.7") and 0.498
+(1.0"); it was 0.459 and 0.555 before the excess curve. The attribution
+gains the excess step (x0.78 at K = 20). Gemini alone x1.94, then the
+excess x0.78 and the thermal term x0.62, give net x0.93 against XTcalc's
+measured 2012 sky.
+
+**Found while writing:**
+- **The K monitor's OH ratios are biased high by the thermal continuum.**
+  `monitor.line_fluxes` sums the total flux in a fixed window with no
+  continuum subtraction (`continuum=False`), and so does the Gemini side.
+  In K the window also holds the thermal continuum and the excess, which
+  the Gemini model lacks. On 2021-04-18 the monitor gives 1.50 and 2.42 at
+  the two lines; the validation's sky measurement gives 0.99 and 1.02 at
+  the same lines. The night medians run 0.7-3.7 (median 1.84). J and H are
+  unaffected (H's monitor agreed with its validation). Not changed here.
+  The report says the K ratio is not a `sky_scale`. The fix is a
+  continuum-subtracted window for K, or the thermal term and the excess in
+  the model.
+- **A shape outlier among the used standards.** HD 109055 2016-01-23 has a
+  normal band median (0.318) but 0.03 at 1.95 um. D22 tests band medians
+  only. `scripts/mosfire/era_curve_leave_one_out.py` (new) shows that
+  leaving out any one used standard moves the 2012-2016 curve by at most
+  0.35 percent and the 2017-2025 curve by at most 0.15 percent, so the
+  pixel-wise median absorbs it. No change.
+- A mistake of mine, recorded for the next band: I first read
+  `lsf_measurements.ecsv` with a non-existent `band` column, and nearly
+  wrote that the K LSF was provisional. The column is `filter`, and
+  `lsf_fwhm_pix(0.7, 'K')` returns the measured 2.6135 px.
+
+**CHANGES:** the entry "K report and harvest bookkeeping".
+
+**Checks:**
+- `pytest keck_etcs/tests`: 162 passed.
+- `check_docs.py`: ALL CHECKS PASS.
+- `validate_manifests.py`: MANIFESTS OK.
+- `verify_harvest.py`: FAIL on the one blank `sampmode` row above only.
+
+**For the user to commit:**
+- the report: `reports/Keck_MOSFIRE_K_report_20261209.md` and
+  `reports/figures/mosfire_K_*.png` (6);
+- the docs: `docs/results_K.md` (new) and `docs/index.md`;
+- the scripts: `scripts/mosfire/make_report_K.py`,
+  `fix_harvest_meta_k11.py` and `era_curve_leave_one_out.py`;
+- the K-11 data changes: `keck_etcs/data/index.yaml`,
+  `keck_etcs/data/mosfire/throughput/standards.ecsv`, and the 18 curves
+  under `throughput/standards/`;
+- `CHANGES.md` and this log.
+
+**Learned about the repository:**
+- A docs page per band costs two lines: an `{include}` stub with
+  `:relative-docs: ../` and `:relative-images:`, plus a toctree entry.
+  Report images can live in `reports/figures/` or `docs/figures/`.
+- `docs/conf.py` refuses to build when PypeIt is importable;
+  `KECK_ETCS_DOCS_ALLOW_PYPEIT=1` allows a local preview in `pypeit14b`.
+- Monitor statistics designed in J (total flux in a window) can change
+  meaning in a band with a strong continuum. Each monitor quantity should
+  be re-checked against an independent measurement when a band is added.
+- `lsf_measurements.ecsv` keys bands by `filter`; `standards.ecsv` does
+  the same.
