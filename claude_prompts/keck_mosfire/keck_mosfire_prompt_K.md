@@ -162,6 +162,12 @@ doc (`keck_mosfire_prompt_Y.md`) follows and holds the final release.
    your work, batch by batch, then the product, the thermal defaults, the
    curve, the validation and the 9.8 checklist lines for K.
 
+4.  Our work on the K-band is complete.  Please create a report on it
+that mirrors the J-band and H-band reports.  Have it be distinct from the J-band and H-band reports, i.e. a separate link on the readthedocs site.
+Include figures. 
+Note that I have now answered K-9, K-10 and K-11.
+Use Opus 5.5.  Log your work.
+
 ## Q&A
 
 Please answer with ">A." lines before prompt 1 is run (a default is
@@ -270,15 +276,18 @@ proposed defaults):
   batch log (recommended: a post-hoc rule, no rerun; one good frame is
   usually fine). (b) Flag rows with fewer than 2 wide frames
   (`single_frame`) and leave them out of the combine.
+>A. Agreed with your recommendation
 - **K-10. Two K monitor lines.** Rule 5 keeps 20412.305 and 21956.035 A.
   Four lines pass rules 1-4, but they pair up in two sub-windows. (a) Keep
   the 2 by the rule (recommended: frozen by the documented rule; the
   sky_scale median is over frames as well as lines). (b) Take all 4.
+>A. Keep the 2
 - **K-11. The pre-existing `verify_harvest.py` failures.** (1) 17 H curve
   files keep the pre-suffix `thru_curve_file` in `meta['row']`; (2)
   `job_name` is blank on locally reduced rows. (a) Rewrite the 17 metas
   once (a data-only change, no numbers move), and let local rows carry
   `job_name = local` (recommended). (b) Leave them.
+>A. Agreed with your recommendation
 
 ## Logging
 
