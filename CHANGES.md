@@ -10,6 +10,41 @@ fed it.
 
 ## Code (unreleased, after 0.2.5)
 
+- **K validation and K sky-excess curve (S25c, 2026-12-09; no new image needed):**
+  - Validation night 2021-04-18 merged: P330E on the 1" slit (`narrow`,
+    0.235; no part in the era curves, which are unchanged), its monitor
+    rows re-expressed with the era T_sys and refitted (eps_eff 0.253).
+    2020-12-09 cannot be reduced: its only K flats are lamp-on dome flats
+    through `LONGSLIT-3x0.7` with the lamp not in the header, while the
+    science and GD153 used the 46" slits
+    (`scripts/mosfire/check_night_flats.py`, new).
+  - `thermal_defaults.py` leaves out the nights of
+    `nights_validation_K.csv` (`--validation-manifest`,
+    `--no-validation-exclusion`), so the validation tests defaults that
+    night did not set; the JSON lists them as `excluded_validation`, and
+    the defaults are unchanged. With the night included, the one-pass
+    3-MAD clip would swap two nights and move 2017-2025 to 0.234.
+  - `validate_j0841.py`: `--object faintest` (the target beside a
+    brighter star on the slit), `--seeing-from brightest`, every
+    extracted object masked in the measured sky; for K the ETC runs at
+    the night's median TUBETEMP and the summary gains `thermal` (the
+    2.30-2.40 um floor, 10th percentile per 100 A as the monitor, against
+    the ETC at the night's and the default temperature; within 30 percent
+    enters the exit code). J and H defaults unchanged.
+  - `measure_sky_excess.py --thermal-eps {night,era}` (default `night`):
+    the subtracted D60 term uses the night's fitted eps_eff from the
+    merged monitor (else the era value), recorded per night in the meta.
+  - `sky/mosfire_sky_excess_K.ecsv` (new, `mosfire-2026.10-dev`): 1.11
+    Gemini units band median, about zero above 2.28 um; `compute` for K
+    uses it and no longer warns. `reference_K.json` regenerated (see
+    Regression fixtures).
+  - K validation (J1342+0928, 46 x 179 s, 0.7"): ETC/measured 1.049 over
+    the band, 1.048 between the OH lines, thermal floor 1.089 (PASS 20,
+    10 and 30 percent); 1.160 / 1.201 / 1.141 before the excess curve.
+  - `scripts/mosfire/check_coadd_noise.py` (new): quoted errors against
+    pixel scatter. The frames-in-quadrature S/N is biased high by about
+    sqrt(1 + 1/SNR_frame^2) for faint frames; the criterion uses the
+    coadd.
 - **K product and thermal defaults (S25c, after the sweep; no new image needed):**
   - K era curves: `mosfire_thru_K_2012-2016.ecsv` and
     `mosfire_thru_K_2017-2025.ecsv` (`mosfire-2026.10-dev`), replacing the
@@ -705,6 +740,7 @@ All images are under `gitlab-registry.nrp-nautilus.io/profx/`. Checks:
 
 ## Regression fixtures
 
+- 2026-12-09: regression fixtures regenerated (keck_etcs 0.2.13, throughput mosfire-2026.10, mosfire-2026.10-dev): S25c: the K sky continuum excess (D61, sky/mosfire_sky_excess_K.ecsv: 1.11 Gemini units band median, the night's fitted thermal term subtracted; 54 frames >= 60 s, 52 of them the 2021-04-18 validation night's 179 s science frames) now in compute for K. reference_K.json only: sky_e up by a median 18 percent (1.0-3.2x), snr_pixel median 1.713 -> 1.524 (-11 percent), saturation updated, the no-excess warning gone; signal_e and thermal_e unchanged; J, J2, line and H unchanged
 - 2026-12-08: regression fixtures regenerated (keck_etcs 0.2.13, throughput mosfire-2026.10, mosfire-2026.10-dev): S25c: reference_K.json frozen from examples/K_point.json on the K era curves (mosfire_thru_K_2017-2025 for the default date: era 2025-04.. falls back with a warning) and the S25c thermal defaults; no K sky-excess curve yet (it waits for the K validation night); J, J2, line and H unchanged
 - 2026-12-08: regression fixtures regenerated (keck_etcs 0.2.13, throughput mosfire-2026.10, mosfire-2026.10-dev): S25c: the K thermal defaults fitted per era (eps_eff 0.240 / 0.212, T_amb 274.57 K from the K sample's median TUBETEMP, was 0.15 / 275.15 K). thermal_e changes 20-33 percent in every fixture; H's sky_e is unchanged (its excess curve holds the thermal part); J and line sky_e move by at most 1.4e-5 at 1.35 um, the S/N medians by under 1e-7 (K-5 (a)).
 - 2026-11-04: regression fixtures regenerated (keck_etcs 0.2.10, throughput mosfire-2026.10, mosfire-2026.10-dev): S25a (D60): new output thermal_e and input ambient_temp_C (null) in every fixture; H and J2 otherwise identical (the H excess curve already holds the default thermal term); J and J_line move only at the red end of J by the grey body itself, sky_e up to 4.7e-5 and S/N up to 5e-6 relative at 13.4-13.5 um, medians 3e-8 and 2e-7 (scripts/mosfire/thermal_fixture_impact.py)

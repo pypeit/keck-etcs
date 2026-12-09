@@ -1264,3 +1264,174 @@ regeneration.
 - `harvest_sens.py --merge` re-orders `standards.ecsv` rows on a re-merge
   (same content), so restore the file to keep a clean diff when only the
   monitor changed.
+
+### 2026-12-09 (Prompt #3 / S25c: K validation nights; the K validation passes; K sky-excess curve shipped; reference_K.json refrozen; prompt 3 complete)
+
+The user launched the KOA download (`keck-etcs-koa-download`, Complete
+2/2 in 3 min) and the night Job `keck-etcs-nights-validation-k` (image
+0.2.13). It finished Failed 1/2: index 0 (20201209) stopped in 34 s with
+`no calibs`, and index 1 (20210418) succeeded in 5571 s with a 14.2 GiB
+peak.
+
+**20201209 cannot be reduced** (`scripts/mosfire/check_night_flats.py`,
+new). Its 14 K "flats" are dome flats: 0003-0009 are lamp-on (median
+about 11300 counts) and 0010-0016 lamp-off (about 100). The dome lamp is
+not in the MOSFIRE header (`FLATSPEC = 0`), so KOA tags all 14
+`flatlampoff` and PypeIt types them `arc,standard,tilt`; that is
+`reduce_standard.py`'s "no lamp-on flats with filter K". More to the
+point, all 14 are through `LONGSLIT-3x0.7` (about 23"), while the
+J0313-1806 science (4 x 179 s) is through `LONGSLIT-46x0.7` and GD153
+through `LONGSLIT-46x1`. No flat matches either, so the night is dropped.
+`make_night_manifest.py validation` counted "flats 14" without checking
+the lamp state or the mask. One K validation night is required (9.7), so
+2021-04-18 carries it.
+
+**Step 1: sync, verify, harvest, merge (user's commit `40b80ac`).**
+
+- `s3_sync.py pull mosfire/20210418/K` (546 files, 10 GB) and
+  `pull runs/keck-etcs-nights-validation-k`.
+- `verify_nights.py 20210418 --band K --digest sha256:d86bc69b...
+  --pin 486a92e...`: ALL OK (7 products match their sha256, one harvest
+  row).
+- Harvest: P330E (CALSPEC `p330e_stiswfcnic_006`) on the 1" slit, 2 x 29
+  s, flag `narrow`, `thru_median_common` 0.235 (era 0.319, ratio 0.74;
+  H's off-centre GD153 was 0.52).
+- The pod converted the K floor with the provisional XTcalc curve (0.2.13
+  predates the K era curves). `retsys_thermal_rows.py 20210418 --refit`:
+  540 rows, ratio median 1.116 (1.04-1.17). Night eps_eff 0.223 ->
+  **0.253 +- 0.012** (52 frames of 179 s, TUBETEMP -1.0 C).
+- `harvest_sens.py --merge`: `standards.ecsv` 109 -> 110,
+  `calib_monitor.ecsv` 26630 -> 28836 (every earlier row identical; 71
+  rows tied on the sort key swap places).
+- `combine_throughput.py --group K --dev` rewrote only timestamps
+  (`narrow` rows take no part), so the two era curves and their
+  `index.yaml` entries were restored from HEAD.
+
+**Thermal defaults: the validation nights left out (the user's decision).**
+With 2021-04-18 in the sample, 2017-2025 moved from 0.212 to 0.234 and
+the frame-weighted T_amb from 1.42 to 0.92 C. The night itself is not
+the cause: it raises the clip centre, so the one-pass 3-MAD rule keeps
+2020-01-01 (0.303) and drops 2022-03-24 (0.134). `thermal_defaults.py`
+now leaves out the nights of `nights_validation_K.csv`
+(`--validation-manifest`, `--no-validation-exclusion`). Its output
+equals the committed JSON exactly, apart from the new
+`excluded_validation` key. The design's S25c paragraph records the
+sensitivity.
+
+**Step 2: K validation** (`validate_j0841.py`).
+
+- The pod extracted two objects per frame: a star at about 909 px (S/N
+  about 13 per pixel per frame, FWHM 0.34") and, 112 px (20") away, the
+  quasar (S/N about 1.7, at the slit centre in the A frames). They move
+  together through the dithers. The star's S/N falls from 14 to 5.6 and
+  its FWHM grows to 0.6" over the sequence. In 0198-0199 only the star
+  was extracted.
+- New options: `--object faintest` (a frame with fewer than two objects
+  stops the run) and `--seeing-from brightest`. Every extracted object
+  is now masked in the measured sky.
+- For K the ETC runs at the night's median TUBETEMP, and the summary
+  gains `thermal`. The J-style between-line mask finds no pixels above
+  2.3 um (the ETC sky there is everywhere above 1.25x the band median),
+  so the floor is the monitor's: the 10th percentile per 100 A, median
+  over the 10 bins. The 30 percent check enters the exit code.
+- Defaults (`first`, `target`) leave J and H unchanged; their records
+  were not rerun.
+- Run: 46 frames (0152-0197), `--sens-scale era` (factor 1.35, rms 2.5
+  percent), 0.7" slit (the science mask is `LONGSLIT-46x0.7`; the
+  standard used 1"), seeing 0.365", intrinsic K = 20.16 AB, airmass
+  1.08, PWV 1.79 mm.
+
+  | | before the excess curve | with it |
+  |---|---|---|
+  | ETC/measured, band (20%) | 1.160 | **1.049** |
+  | ETC/measured, between OH lines (10%) | 1.201 | **1.048** |
+  | thermal floor 2.30-2.40 um, meas/ETC at -1.0 C (30%) | 1.141 | **1.089** |
+  | same at the default 1.42 C | 0.956 | 0.919 |
+  | sky between lines, meas/model | 1.62 | 1.15 |
+  | OH lines meas/Gemini | 1.00 | 0.98 |
+  | signal ETC/measured | 1.019 | 1.019 |
+
+  The pre-curve record is in `20210418/K/validation_S25c_no_excess/`.
+- **The coadd S/N against the frames in quadrature** (9.85 against
+  11.47, a 14 percent gap; H had 1.5): `check_coadd_noise.py` (new) shows
+  the coadd and the frames both quote errors 5-10 percent above their
+  pixel scatter (robust chi sigma 0.90-0.95). In a clean window the
+  coadd's ivar is 0.96 of the sum of the frames' ivar, and its S/N
+  (13.96) matches the frames combined (13.49 in quadrature of medians,
+  14.23 with optimal weights). The gap is the quadrature statistic: a
+  sum of squared per-pixel S/N carries each frame's noise squared,
+  biased high by about sqrt(1 + 1/SNR_frame^2), 1.15-1.2 at 1.7 per
+  frame. The criterion uses the coadd. Noted in the validator docstring.
+
+**Step 3: K sky-excess curve (user's commit `b3d373b`).**
+`measure_sky_excess.py --thermal-eps {night,era}` (default `night`)
+subtracts the night's own fitted eps_eff from the merged monitor (else
+the era value). The defaults were fitted on the same 2.30-2.40 um floor,
+so the curve is about zero there by construction. With the era value,
+the night's +19 percent would have stayed in the curve and been added
+on every night. `sky/mosfire_sky_excess_K.ecsv`:
+
+- band median **1.11** Gemini units (split-half error 0.02; night median
+  0.81);
+- 54 frames: 52 x 179 s from 2021-04-18 (dark) and 2 x 119 s from
+  2019-10-13 (Moon full), per night 0.9 and 0.8;
+- 9.35e6 column-seconds; largest at 1.96-2.00 and 2.10-2.12 um (2-3
+  units); -1 to +2.6 per bin above 2.28 um;
+- eps_eff per night in the meta (0.222, 0.253).
+
+`compute` for K uses it and no longer warns.
+
+**Step 4: `reference_K.json` refrozen** (`regen_regression_fixtures.py
+--regen`, note in CHANGES): S/N per pixel 1.713 -> 1.524, `sky_e` up by
+a median 18 percent (1.0-3.2x), saturation updated, the no-excess
+warning gone. `signal_e` and `thermal_e` are unchanged; J, J2, line and
+H are byte-identical.
+
+**Step 5.** CHANGES Code bullet "K validation and K sky-excess curve";
+design 9.5 (the validation-night exclusion and its sensitivity) and 9.8
+"K as built" (items 1-5; item 1 now counts 55 K rows, 2 `narrow`).
+
+**S25c verify.** 38 wide-slit standards in the K curves over 2 eras
+(>= 10 over >= 2); band medians 0.317 and 0.319 (within 0.16-0.51); the
+J, J2, line and H fixtures are unchanged by this session; `check_docs.py`
+ALL CHECKS PASS; pytest 162 passed (3 deselected);
+`validate_manifests.py` MANIFESTS OK.
+
+**9.8 checklist lines for K:**
+
+| Item | Status | Detail |
+|---|---|---|
+| 1. Trend table and plot | done | 38 standards over 2 eras; medians 0.317 and 0.319; MAD 2.4 and 1.2% |
+| 2. compute(), fixture, XTcalc, thermal term | done | `reference_K.json` (1.52 per pixel); ours/XTcalc 0.46-0.55 (before the excess curve); per-era thermal defaults, validation nights excluded |
+| 3. Validation (20%; 2.30-2.40 um continuum within 30%) | done | 2021-04-18 J1342+0928: 1.049 band, 1.048 between lines, floor 1.089; 20201209 not reducible (no matching flats) |
+| 4. Footprint, LSF, monitor lines | done | S23d footprint and 0.7" LSF; K monitor lines frozen in prompt 2 |
+| 5. Sky-excess curve | done | 1.11 Gemini units, night's thermal term subtracted; `compute` uses it |
+| 6. Design "as built" | done | 9.5 S25c paragraphs; 9.8 "K as built" |
+
+**For the user:**
+1. Commit:
+   - `CHANGES.md`
+   - `docs/keck_mosfire_design.md`
+   - `keck_etcs/tests/data/reference_K.json`
+   - this log
+2. Not done here: the Sphinx pages (calibration, validation, sky excess,
+   XTcalc) still describe H only. For H they were a separate prompt
+   (S24c-style). The XTcalc K tables predate the excess curve; rerunning
+   `compare_xtcalc.py --band K` would update the sky step.
+3. K-9, K-10 and K-11 remain unanswered; their defaults stand.
+
+**Learned about the repository:**
+- MOSFIRE dome flats do not record the lamp in the header. KOA's
+  `flatlampoff` and PypeIt's typing both follow the header, so a night's
+  flat count says nothing about lamp state or mask. The census should
+  check both against the science and standard masks.
+- Observers sometimes put a brighter reference star on the slit with a
+  faint target. The validator's first-object rule then picks the star,
+  so check the spec1d object table before validating.
+- The frames-in-quadrature S/N is a biased estimator for faint frames.
+  The coadd is the measurement.
+- The one-pass 3-MAD clip over about 14 nights is order- and
+  sample-sensitive: one added night can swap two others and move a
+  median by 10 percent (as H-5 found for the throughput rows).
+- The thermal defaults and the excess curve must be built on the same
+  floor definition; otherwise one double-counts the other.
