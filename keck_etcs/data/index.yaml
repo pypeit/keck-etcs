@@ -12,10 +12,10 @@ files:
       XTcalc v2.3; 12 (airmass, PWV) grids, flux-conserving rebin to 0.05 nm over 950-2450 nm
   mosfire/throughput/standards.ecsv:
     calib_version: mosfire-2026.10-dev
-    created: '2026-12-08T21:49:09Z'
-    sha256: 100f8fa389c52685d214ab5c69cefd60ac65f3af87b98ed5afcd3b79e44e0e9c
+    created: '2026-12-09T20:31:32Z'
+    sha256: f6e929837139be2c03ebe961f492582773b6345b6852f20736009a7cfad8de00
     script: scripts/mosfire/harvest_sens.py --merge
-    provenance: 109 per-standard rows harvested from PypeIt IR sensfuncs (keck_etcs.calib.harvest); curves
+    provenance: 110 per-standard rows harvested from PypeIt IR sensfuncs (keck_etcs.calib.harvest); curves
       in mosfire/throughput/standards/
   mosfire/lsf_measurements.ecsv:
     calib_version: mosfire-2026.10-dev
@@ -31,10 +31,10 @@ files:
     provenance: J2 OH monitor-line ranking (design 4.9.4); 4 lines frozen into MONITOR (S15a)
   mosfire/monitor/calib_monitor.ecsv:
     calib_version: mosfire-2026.10-dev
-    created: '2026-12-08T22:05:31Z'
-    sha256: 7d75da996792f3d893c5221220b68fd51e392c40859ae28a53aebbb23742f273
+    created: '2026-12-09T20:31:29Z'
+    sha256: 3aef0d1a4965d06e379686cb570e676cef0e5bc679c01a7eba3e1131c5d3c591
     script: scripts/mosfire/harvest_sens.py --merge
-    provenance: 26630 calibration-monitor rows (keck_etcs.calib.monitor, design 4.9)
+    provenance: 28836 calibration-monitor rows (keck_etcs.calib.monitor, design 4.9)
   mosfire/filters/mosfire_Y.ecsv:
     calib_version: mosfire-2026.10
     created: '2026-10-05T01:36:11Z'
