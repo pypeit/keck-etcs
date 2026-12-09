@@ -234,7 +234,26 @@ def slits_to_measure(manifest, decker):
     return [(None, width)] if width else []
 
 
-def measure_night(date, band, std, pwv_default, grid, site, min_texp=0.0, thermal=False):
+MONITOR_TABLE = DATA_DIR / 'mosfire' / 'monitor' / 'calib_monitor.ecsv'
+
+
+def night_thermal_eps(date, band, table=MONITOR_TABLE):
+    """The night's fitted ``thermal_eps_eff`` from the merged monitor (frame ``night``; None when twilight,
+    noise-limited or absent)."""
+    if not Path(table).exists():
+        return None
+    t = Table.read(table, format='ascii.ecsv')
+    sel = ((np.asarray(t['night']).astype(str) == date) & (np.asarray(t['metric']).astype(str) == 'thermal_eps_eff')
+           & (np.asarray(t['frame']).astype(str) == 'night') & (np.asarray(t['filter']).astype(str) == band))
+    for r in t[sel]:
+        f = str(r['flag'])
+        if np.ma.is_masked(r['value']) or 'twilight' in f or 'noise_limited' in f or not np.isfinite(r['value']):
+            continue
+        return float(r['value'])
+    return None
+
+
+def measure_night(date, band, std, pwv_default, grid, site, min_texp=0.0, thermal=False, thermal_eps='night'):
     """Per-frame excess records of one night; ``None`` when the night has no usable products.
 
     Frames shorter than ``min_texp`` seconds are skipped before any processing: a
@@ -248,6 +267,14 @@ def measure_night(date, band, std, pwv_default, grid, site, min_texp=0.0, therma
     frame's ``TUBETEMP``, the instrument default when the card is missing) is
     added to the model before the floors, so ``excess`` is the non-thermal
     excess that ``compute`` adds on top of its own thermal term.
+    ``thermal_eps = 'night'`` (the default) takes the night's own fitted
+    ``eps_eff`` from the merged monitor (``night_thermal_eps``), the era value
+    when the night has none; ``'era'`` always the era value. The defaults of
+    ``THERMAL`` were fitted on the 2.30-2.40 um floor exactly as the night
+    value is, so with the night's own value the curve is about zero there by
+    construction and holds what the grey body does not explain; the era
+    value would leave the night's own thermal departure in the curve, which
+    ``compute`` would then add on every night (S25c, 2026-12-09).
     """
     night = paths.night_dir('mosfire', date, band=band)
     raw_dir = paths.night_dir('mosfire', date, 'raw', band=band)
@@ -279,6 +306,11 @@ def measure_night(date, band, std, pwv_default, grid, site, min_texp=0.0, therma
     step_g = float(np.median(np.diff(gw)))
     pwv, pwv_src = night_pwv(std, date_iso, band, pwv_default)
     eps_th, t_def_th, _, _ = MOSFIRE.thermal_params(era)
+    eps_src = 'era'
+    if thermal and thermal_eps == 'night':
+        e_n = night_thermal_eps(date, band)
+        if e_n is not None:
+            eps_th, eps_src = e_n, 'night'
     sci = night / 'redux' / 'Science'
     onsky = [f for f in m['frames'] if ('science' in f['frametype']) or ('standard' in f['frametype'])]
     from scipy.ndimage import gaussian_filter1d
@@ -358,11 +390,13 @@ def measure_night(date, band, std, pwv_default, grid, site, min_texp=0.0, therma
                      'pedestal_e_per_s': float(np.nanmedian(peds)) if np.isfinite(peds).any() else np.nan,
                      'closed_bar_e_per_s': float(np.nanmedian(cbars)) if np.isfinite(cbars).any() else np.nan,
                      'tube_temp_C': np.nan if tube is None else tube, 'thermal_eps_eff': eps_th if thermal else 0.0,
+                     'thermal_eps_source': eps_src if thermal else 'none',
                      'n_columns': int(n_cols), 'weight': texp * n_cols, 'sb': sb_med, 'model_sb': model_med,
                      'bin_A': cen, 'measured': meas_floor, 'model': model_floor, 'excess': meas_floor - model_floor})
     return {'night': date, 'era': era.name, 'pwv_mm': pwv, 'pwv_source': pwv_src, 'throughput_file': th['file'],
             'calib_version': th['calib_version'], 'provisional': bool(th['provisional']),
-            'image': m.get('image'), 'pypeit_version': m.get('pypeit_version'), 'frames': recs}
+            'image': m.get('image'), 'pypeit_version': m.get('pypeit_version'), 'frames': recs,
+            'thermal_eps_eff': eps_th if thermal else None, 'thermal_eps_source': eps_src if thermal else None}
 
 
 def write_index(rel, entry):
@@ -386,6 +420,9 @@ def main(argv=None):
     ap.add_argument('--subtract-thermal', dest='thermal', action='store_true', default=None,
                     help='subtract the D60 thermal term from the excess (default: on for K, off otherwise)')
     ap.add_argument('--no-subtract-thermal', dest='thermal', action='store_false')
+    ap.add_argument('--thermal-eps', choices=['night', 'era'], default='night',
+                    help="eps_eff of the subtracted term: the night's fitted value (default; era value when none) "
+                         "or always the era value (see measure_night)")
     a = ap.parse_args(argv)
     band = a.band
     if a.thermal is None:
@@ -405,7 +442,8 @@ def main(argv=None):
     print(f'band {band}: {len(nights)} night(s): {" ".join(nights)}')
     per_night, frame_rows = [], []
     for n in nights:
-        r = measure_night(n, band, std, a.pwv_default, grid, site, min_texp=a.min_texp, thermal=a.thermal)
+        r = measure_night(n, band, std, a.pwv_default, grid, site, min_texp=a.min_texp, thermal=a.thermal,
+                          thermal_eps=a.thermal_eps)
         if r is None:
             print(f'{n}: no products (run_manifest.json or Calibrations missing); skipped')
             continue
@@ -513,8 +551,11 @@ def main(argv=None):
                   'long2pos masks measured in their narrowest bars',
         'min_exptime_s': a.min_texp,
         'thermal_subtracted': bool(a.thermal),
-        'thermal': ({'rule': 'model floor includes the D60 grey body eps_eff(era) x P_ph(TUBETEMP of the frame), '
-                             'unattenuated by T_atm; the curve is the non-thermal excess (S25c)',
+        'thermal': ({'rule': f'model floor includes the D60 grey body eps_eff x P_ph(TUBETEMP of the frame), '
+                             f'unattenuated by T_atm, eps_eff = {a.thermal_eps} (the night\'s fitted value from the '
+                             f'merged monitor, else the era value); the curve is the non-thermal excess (S25c)',
+                     'eps_eff_per_night': {r['night']: [r['thermal_eps_eff'], r['thermal_eps_source']]
+                                           for r in nights_used},
                      'eps_eff_by_era': dict(MOSFIRE.thermal.get('eps_eff_by_era') or {}),
                      'eps_eff': MOSFIRE.thermal.get('eps_eff'), 'T_default_K': MOSFIRE.thermal.get('T_amb_K')}
                     if a.thermal else None),

@@ -48,6 +48,27 @@ against the Gemini grid), the D16 effective aperture (the
 ``aperture.length_fwhm`` that brings the band-median ratio to 1) and the
 criterion of D18: median ETC/measured within 20 percent over 1.117-1.260 um
 and within 10 percent between OH lines.
+
+S25c (K): ``--object faintest`` picks the fainter of two objects per frame
+(the target beside a brighter star put on the slit; a frame with fewer than
+two objects stops the run, so name the frames with ``--frames``);
+``--seeing-from brightest`` takes the spatial FWHM from the brightest
+object of each frame (the target's own fit is noise-dominated); every
+extracted object is masked in the measured sky. For K the ETC runs at the
+night's median ``TUBETEMP`` (``ambient_temp_C``) and the summary gains
+``thermal``: measured / ETC sky continuum over 2.30-2.40 um
+(design 9.7, within 30 percent; the floor as the monitor takes it, the 10th
+percentile per 100 A bin), at the night's TUBETEMP and at the default.
+The defaults (``first``, ``target``) are the J and H cases unchanged.
+
+The criterion uses the coadd's S/N. ``vs_frames_quadrature`` (sqrt of the sum
+of the frames' per-pixel S/N^2) is biased high when a frame's S/N per pixel is
+of order 1: each term carries its noise squared, so the sum is too high by
+about sqrt(1 + 1/SNR_frame^2), which is 1.15-1.2 for J1342+0928 (1.7 per
+frame) and under 1 percent for J1532+2237 (9 per frame). In a clean
+window the 2021-04-18 coadd's ivar is 0.96 of the sum of the frames' ivar.
+Both carry errors about 5-10 percent above their scatter
+(``check_coadd_noise.py``), S25c.
 """
 import argparse
 import hashlib
@@ -78,7 +99,8 @@ J0841 = {'band': 'J2', 'date': DATE, 'target': 'J0841+3814', 'standard': 'LDS749
 """The S11 case (design 6.1): the defaults of :func:`config`; ``crit`` is the J2 half-power band."""
 
 
-def config(band=None, date=None, target=None, standard=None, frames=None, sci_dir=None, sens_scale=None):
+def config(band=None, date=None, target=None, standard=None, frames=None, sci_dir=None, sens_scale=None,
+           obj='first', seeing_from='target'):
     """The validation case: the S11 J0841 night by default, else another (band, night, target, standard) (S24b).
 
     ``frames`` default to the night's science frames of ``target`` in the band's run manifest; ``sens`` is
@@ -88,7 +110,7 @@ def config(band=None, date=None, target=None, standard=None, frames=None, sci_di
     (the pod's ``snr_thresh = 80`` is for standards; e.g. ``H_local_sci``); ``sens_scale = 'era'`` raises a
     narrow-slit standard's sensfunc to the era curve (:func:`scaled_sens`)."""
     if band is None and date is None and target is None:
-        return {**J0841, 'sci_dir': sci_dir, 'sens_scale': sens_scale}
+        return {**J0841, 'sci_dir': sci_dir, 'sens_scale': sens_scale, 'object': obj, 'seeing_from': seeing_from}
     band, date = band or J0841['band'], date or J0841['date']
     target, standard = target or J0841['target'], standard or J0841['standard']
     if frames is None:
@@ -102,7 +124,27 @@ def config(band=None, date=None, target=None, standard=None, frames=None, sci_di
             'sens': f'sens_{standard}_{date}.fits',
             'crit': tuple(float(x) for x in MOSFIRE.band_window(band)) if band != 'J2' else CRIT_RANGE,
             'slug': target.lower().replace('+', 'p').replace('-', 'm').replace(' ', ''),
-            'sci_dir': sci_dir, 'sens_scale': sens_scale}
+            'sci_dir': sci_dir, 'sens_scale': sens_scale, 'object': obj, 'seeing_from': seeing_from}
+
+
+def _obj_snr(o):
+    c, iv = np.asarray(o['OPT_COUNTS'], float), np.asarray(o['OPT_COUNTS_IVAR'], float)
+    ok = iv > 0
+    return float(np.median(c[ok] * np.sqrt(iv[ok]))) if ok.any() else -np.inf
+
+
+def pick_object(sobjs, how='first', fname=''):
+    """Index of the validation object in a spec1d (S25c): ``first`` (the J and H cases) or ``faintest``."""
+    if how == 'first':
+        return 0
+    if len(sobjs) < 2:
+        raise SystemExit(f'{fname}: {len(sobjs)} object(s); --object faintest needs the target and the brighter '
+                         'companion (drop the frame with --frames)')
+    return int(np.argmin([_obj_snr(o) for o in sobjs]))
+
+
+def brightest(sobjs):
+    return int(np.argmax([_obj_snr(o) for o in sobjs]))
 LINE_FACTOR, INTER_FACTOR = 3.0, 1.25          # OH-line / interline masks on the model sky
 SMOOTH = 51
 LENGTHS = np.round(np.arange(0.6, 3.001, 0.02), 2)
@@ -182,13 +224,17 @@ def flux_and_coadd(night, out, redo=False, cfg=None):
         if redo or not dst.exists():
             shutil.copy2(src, dst)
         spec1d.append(dst)
-    if redo or not coadd.exists() or SpecObjs.from_fitsfile(str(spec1d[0]), chk_version=False)[0]['OPT_FLAM'] is None:
+    so0 = SpecObjs.from_fitsfile(str(spec1d[0]), chk_version=False)
+    if redo or not coadd.exists() or so0[pick_object(so0, cfg.get('object', 'first'), spec1d[0].name)]['OPT_FLAM'] is None:
         sens, sens_info = scaled_sens(night, work, cfg)
         (work / f'{stem}.flux').write_text('[rdx]\n  spectrograph = keck_mosfire\n\nflux read\n    filename | sensfile\n'
                                            + ''.join(f'    {p.name} | {sens if i == 0 else ""}\n'
                                                      for i, p in enumerate(spec1d)) + 'flux end\n')
         run(['pypeit_flux_calib', f'{stem}.flux'], work)
-        names = [SpecObjs.from_fitsfile(str(p), chk_version=False)[0]['NAME'] for p in spec1d]
+        names = []
+        for p in spec1d:
+            so = SpecObjs.from_fitsfile(str(p), chk_version=False)
+            names.append(so[pick_object(so, cfg.get('object', 'first'), p.name)]['NAME'])
         (work / f'{stem}.coadd1d').write_text(
             f'[rdx]\n  spectrograph = keck_mosfire\n[coadd1d]\n  coaddfile = {coadd}\n\n'
             'coadd1d read\n    filename | obj_id\n'
@@ -199,22 +245,36 @@ def flux_and_coadd(night, out, redo=False, cfg=None):
     return spec1d, coadd, sens_info
 
 
-def measured_spectra(spec1d, coadd, grid, dlam, crit=CRIT_RANGE):
-    """(b): per-frame and N-frame S/N, counts, FWHM on the ETC pixel grid."""
+def _fwhm_pix(o, crit):
+    w = np.asarray(o['OPT_WAVE'], float)
+    ok = (w > 0) & (np.asarray(o['OPT_FLAM_IVAR']) > 0) & np.asarray(o['OPT_MASK'], bool)
+    band = (w > crit[0]) & (w < crit[1]) & ok
+    fwhm = np.asarray(o['FWHMFIT'], float)
+    return float(np.median(fwhm[band & np.isfinite(fwhm) & (fwhm > 0)]))
+
+
+def measured_spectra(spec1d, coadd, grid, dlam, crit=CRIT_RANGE, obj='first', seeing_from='target'):
+    """(b): per-frame and N-frame S/N, counts, FWHM on the ETC pixel grid.
+
+    ``obj`` picks the object (:func:`pick_object`); ``seeing_from = 'brightest'`` takes ``fwhm_pix`` from the
+    brightest object of the frame (S25c). ``spat_all`` lists every object's position for the sky mask."""
     from pypeit.onespec import OneSpec
     from pypeit.specobjs import SpecObjs
     frames = []
     for p in spec1d:
-        o = SpecObjs.from_fitsfile(str(p), chk_version=False)[0]
+        so = SpecObjs.from_fitsfile(str(p), chk_version=False)
+        o = so[pick_object(so, obj, p.name)]
+        o_seeing = so[brightest(so)] if seeing_from == 'brightest' else o
         w = np.asarray(o['OPT_WAVE'], float)
         ok = (w > 0) & (np.asarray(o['OPT_FLAM_IVAR']) > 0) & np.asarray(o['OPT_MASK'], bool)
         snr = np.where(ok, o['OPT_FLAM'] * np.sqrt(np.clip(o['OPT_FLAM_IVAR'], 0, None)), np.nan)
         on = lambda a: np.interp(grid, w[ok], np.asarray(a, float)[ok], left=np.nan, right=np.nan)
         band = (w > crit[0]) & (w < crit[1]) & ok
-        fwhm = np.asarray(o['FWHMFIT'], float)
         frames.append({'file': p.name, 'name': o['NAME'], 'snr': on(snr), 'counts': on(o['OPT_COUNTS']),
-                       'fwhm_pix': float(np.median(fwhm[band & np.isfinite(fwhm) & (fwhm > 0)])),
-                       'spat_pixpos': float(o['SPAT_PIXPOS'])})
+                       'fwhm_pix': _fwhm_pix(o_seeing, crit), 'fwhm_pix_target': _fwhm_pix(o, crit),
+                       'seeing_object': o_seeing['NAME'],
+                       'spat_pixpos': float(o['SPAT_PIXPOS']),
+                       'spat_all': [(float(x['SPAT_PIXPOS']), _fwhm_pix(x, crit)) for x in so]})
     c = OneSpec.from_file(str(coadd))
     cw, cf, ci = np.asarray(c.wave, float), np.asarray(c.flux, float), np.asarray(c.ivar, float)
     cm = (cw > 0) & (ci > 0) & np.asarray(c.mask, bool)
@@ -242,8 +302,9 @@ def measured_sky(night, frames, grid, raw_dir=None):
         img, _ = mo.process_raw(raw, frame='scienceframe')
         img = np.where(norm > 0, img / texp / np.where(norm > 0, norm, 1.0), np.nan)
         cols = central.copy()
-        fw = 5.0 if not np.isfinite(f['fwhm_pix']) else f['fwhm_pix']
-        cols[max(int(f['spat_pixpos'] - 3 * fw), 0):int(f['spat_pixpos'] + 3 * fw) + 1] = False
+        for pos, fw in f.get('spat_all', [(f['spat_pixpos'], f['fwhm_pix'])]):
+            fw = 5.0 if not np.isfinite(fw) else max(fw, f['fwhm_pix'] if np.isfinite(f['fwhm_pix']) else 0)
+            cols[max(int(pos - 3 * fw), 0):int(pos + 3 * fw) + 1] = False
         stack = []
         for j in np.flatnonzero(cols):
             wj, ij = waveimg[:, j], img[:, j]
@@ -329,11 +390,16 @@ def main(redo=False, figure=True, cfg=None):
     slit = slit_from_decker(hdrs[0].get('MASKNAME', ''))[0] or 1.0
     n_reads = int(hdrs[0].get('NUMREADS', 16))
     kw = dict(cfg=cfg, slit=slit, n_reads=n_reads)
+    tube = [h.get('TUBETEMP') for h in hdrs if isinstance(h.get('TUBETEMP'), (int, float))]
+    tube_C = float(np.median(tube)) if tube else None
+    if MOSFIRE.group_of(band) == 'K' and tube_C is not None:
+        kw['ambient_temp_C'] = round(tube_C, 3)
 
     # preliminary run for the pixel grid, T_atm and the slit fraction
     probe = etc.compute(etc_inputs(0.9, texp, airmass, pwv, **kw))
     grid, dlam = np.array(probe['wave_A']), probe['dispersion_A_per_pix']
-    frames, cd, frames_snr = measured_spectra(spec1d, coadd, grid, dlam, crit_range)
+    frames, cd, frames_snr = measured_spectra(spec1d, coadd, grid, dlam, crit_range,
+                                              cfg.get('object', 'first'), cfg.get('seeing_from', 'target'))
     fwhm_pix = float(np.median([f['fwhm_pix'] for f in frames]))
     seeing = fwhm_pix * MOSFIRE.platescale
     base = etc_inputs(seeing, texp, airmass, pwv, **kw)
@@ -396,11 +462,39 @@ def main(redo=False, figure=True, cfg=None):
                          'sky_scale': round(min(max(sky_inter, 0.3), 3.0), 4)})
     r_sky = ratios(np.array(o_sky['snr_pixel']))
 
+    # K (design 9.7): the thermal continuum between the OH lines over 2.30-2.40 um, measured / ETC
+    thermal = None
+    if MOSFIRE.group_of(band) == 'K':
+        base_def = {k: v for k, v in base.items() if k != 'ambient_temp_C'}
+        o_def = etc.compute({**base_def, **user, 'source': {**base_def['source'], 'mag': round(mag, 5)}})
+        b_def = np.array(o_def['sky_e']) / (o_def['summary']['n_frames'] * o_def['summary']['exptime_s']
+                                            * o_def['n_spatial_pix'])
+        th_etc = np.array(o['thermal_e']) / (nf * t * o['n_spatial_pix'])
+        edges = np.arange(23000.0, 24000.1, 100.0)
+
+        def floor(b):
+            # the continuum floor as the monitor measures it: 10th percentile per 100 A bin
+            return np.array([np.nanpercentile(b[(grid >= a) & (grid < z)], 10) if np.isfinite(
+                b[(grid >= a) & (grid < z)]).sum() > 5 else np.nan for a, z in zip(edges[:-1], edges[1:])])
+        f_meas, f_etc, f_def, f_th = floor(b_meas), floor(b_etc), floor(b_def), floor(th_etc)
+        thermal = {'window_A': [23000.0, 24000.0], 'floor': '10th percentile per 100 A bin (as the monitor)',
+                   'n_bins': int(np.isfinite(f_meas / f_etc).sum()), 'tube_temp_C_night': tube_C,
+                   'ratio_meas_over_etc_night_T': float(np.nanmedian(f_meas / f_etc)),
+                   'ratio_meas_over_etc_default_T': float(np.nanmedian(f_meas / f_def)),
+                   'ratio_per_bin_night_T': (f_meas / f_etc).tolist(),
+                   'floor_meas': f_meas.tolist(), 'floor_etc': f_etc.tolist(),
+                   'thermal_share_of_etc_floor': float(np.nanmedian(f_th / f_etc)),
+                   'eps_eff_T_default_K': [float(x) for x in MOSFIRE.thermal_params(MOSFIRE.era_for_date(date_iso)[0])[:2]]}
+        thermal['within_30pct'] = abs(thermal['ratio_meas_over_etc_night_T'] - 1) <= 0.30
+
     summary = {
         'provenance': prov, 'keck_etcs_version': keck_etcs.__version__, 'calib_version': o['meta']['calib_version'],
         'era': o['meta']['era'], 'coadd_sha256': cd['sha256'], 'coadd_dwave_A': cd['dwave'],
         'inputs': {k: v for k, v in o['meta']['inputs'].items() if k != 'spectrum'},
         'measured': {'fwhm_pix': fwhm_pix, 'seeing_arcsec': seeing, 'fwhm_pix_per_frame': [f['fwhm_pix'] for f in frames],
+                     'fwhm_pix_target_per_frame': [f['fwhm_pix_target'] for f in frames],
+                     'object_per_frame': [f['name'] for f in frames],
+                     'seeing_object_per_frame': [f['seeing_object'] for f in frames],
                      'snr_coadd_median': float(np.nanmedian(cd['snr'][crit])),
                      'snr_frames_median': float(np.nanmedian(frames_snr[crit])), 'mag_ab_intrinsic': mag,
                      'mag_ab_intrinsic_J2': mag if band == 'J2' else None, 'band': band,
@@ -417,6 +511,7 @@ def main(redo=False, figure=True, cfg=None):
                 'line_mask': f'model sky >= {LINE_FACTOR} x median', 'interline_mask': f'model sky <= {INTER_FACTOR} x median',
                 'with_sky_scale_interline': {'sky_scale': round(sky_inter, 4), 'band': r_sky[0], 'interline': r_sky[1]}},
         'n5_oh_centroid_offset_meas_minus_gemini': n5,
+        'thermal': thermal,
         'effective_aperture': {'length_fwhm': float(LENGTHS[i_best]), 'band': float(scan[i_best, 0]),
                                'interline': float(scan[i_best, 1]),
                                'scan': {'length_fwhm': LENGTHS.tolist(), 'band': scan[:, 0].tolist(),
@@ -493,6 +588,12 @@ def report(s):
           f"band {k['with_sky_scale_interline']['band']:.3f}, interline {k['with_sky_scale_interline']['interline']:.3f}")
     n5 = s['n5_oh_centroid_offset_meas_minus_gemini']
     print(f"N5 OH centroids measured - Gemini: {n5['median_offset_A']:+.3f} A (MAD {n5['mad_A']:.3f}, {n5['n_lines']} lines)")
+    th = s.get('thermal')
+    if th:
+        print(f"K thermal continuum 2.30-2.40 um between lines, measured/ETC: {th['ratio_meas_over_etc_night_T']:.3f} at "
+              f"TUBETEMP {th['tube_temp_C_night']:+.2f} C ({'PASS' if th['within_30pct'] else 'FAIL'} 30%), "
+              f"{th['ratio_meas_over_etc_default_T']:.3f} at the default; thermal share of the ETC sky "
+              f"{th['thermal_share_of_etc_floor']:.2f} (floor = 10th percentile per 100 A, {th['n_bins']} bins)")
     e = s['effective_aperture']
     print(f"D16 effective aperture: length_fwhm {e['length_fwhm']:.2f} gives band {e['band']:.3f}, interline "
           f"{e['interline']:.3f} (default 1.5: {r['band']:.3f})")
@@ -511,6 +612,12 @@ if __name__ == '__main__':
                                          '(e.g. H_local_sci; default: the band directory)')
     p.add_argument('--sens-scale', choices=['era'], help="'era': raise a narrow-slit standard's sensfunc to the "
                                                           'era curve (scaled_sens)')
+    p.add_argument('--object', choices=['first', 'faintest'], default='first',
+                   help="object per spec1d: 'first' (default) or 'faintest' (target beside a brighter star; S25c)")
+    p.add_argument('--seeing-from', choices=['target', 'brightest'], default='target',
+                   help="spatial FWHM from the target (default) or the brightest object of each frame (S25c)")
     a = p.parse_args()
-    s = main(a.redo, not a.no_figure, config(a.band, a.date, a.target, a.standard, a.frames, a.science_dir, a.sens_scale))
-    sys.exit(0 if all(s['criterion'].values()) else 1)
+    s = main(a.redo, not a.no_figure, config(a.band, a.date, a.target, a.standard, a.frames, a.science_dir,
+                                             a.sens_scale, a.object, a.seeing_from))
+    ok = all(s['criterion'].values()) and (s['thermal'] is None or s['thermal']['within_30pct'])
+    sys.exit(0 if ok else 1)

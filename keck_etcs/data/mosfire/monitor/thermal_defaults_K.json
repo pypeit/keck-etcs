@@ -6,6 +6,10 @@
   "min_for_clip": 3,
   "mad": "raw (D22)"
  },
+ "excluded_validation": [
+  "20201209",
+  "20210418"
+ ],
  "eras": {
   "2012-2016": {
    "n_fitted": 7,

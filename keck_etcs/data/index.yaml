@@ -248,3 +248,14 @@ files:
       2024-12-27); images gitlab-registry.nrp-nautilus.io/profx/keck-etcs:0.2.11, gitlab-registry.nrp-nautilus.io/profx/keck-etcs:0.2.12,
       gitlab-registry.nrp-nautilus.io/profx/keck-etcs:0.2.13; PypeIt 486a92e6b7fb4dc2619f220b1bc8ae918207303f,
       5cb039c4ffce0e81fa77bb02c1f35d5a5b38fcb8'
+  sky/mosfire_sky_excess_K.ecsv:
+    calib_version: mosfire-2026.10-dev
+    bands:
+    - K
+    created: '2026-12-09T20:57:38Z'
+    sha256: 8576ffe17f4e95fc2eb7caa74ece029c2f9ca9a4d65751d0bba4cc089623e871
+    script: scripts/mosfire/measure_sky_excess.py
+    pypeit_version: 2.0.2.dev1223+gb0447b74e,2.0.2.dev1228+g486a92e6b
+    provenance: 'K sky continuum excess over the Gemini model (D61): median over 2 night(s), 54 frame(s);
+      T_sys from mosfire/throughput/mosfire_thru_K_2017-2025.ecsv; images gitlab-registry.nrp-nautilus.io/profx/keck-etcs:0.2.13,
+      local'

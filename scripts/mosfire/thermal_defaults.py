@@ -3,6 +3,7 @@
 
 Usage:
     conda run -n pypeit14b python scripts/mosfire/thermal_defaults.py [--table F] [--json OUT] [--png FIG]
+        [--validation-manifest CSV | --no-validation-exclusion]
 
 Reads ``keck_etcs/data/mosfire/monitor/calib_monitor.ecsv`` (or ``--table``).
 
@@ -11,6 +12,12 @@ Reads ``keck_etcs/data/mosfire/monitor/calib_monitor.ecsv`` (or ``--table``).
   (``monitor.thermal_fit``; K-8 (a)). The fits use T = the night's median
   ``TUBETEMP`` and the era T_sys (K-6 (a); ``retsys_thermal_rows.py``
   for the pod rows).
+- **Validation nights left out.** The nights of
+  ``nautilus/manifests/nights_validation_K.csv`` (``--validation-manifest``)
+  take no part in the eps_eff sample or the TUBETEMP sample, so the
+  2.30-2.40 um continuum check of the validation (design 9.7) tests
+  defaults that night did not help set (S25c, the user's decision of
+  2026-12-09). The JSON lists them under ``excluded_validation``.
 - **Clip.** Per era, D22's rule as ``combine.py`` applies it: one fresh pass;
   nights more than ``combine.MAD_CLIP`` raw MADs from the era median are left
   out, when the era has at least ``combine.MIN_FOR_CLIP`` nights.
@@ -44,15 +51,24 @@ from keck_etcs.core.sky import planck_photons
 from keck_etcs.instruments.mosfire import MOSFIRE
 
 TABLE = Path(__file__).resolve().parents[2] / 'keck_etcs' / 'data' / 'mosfire' / 'monitor' / 'calib_monitor.ecsv'
+VALIDATION_MANIFEST = Path(__file__).resolve().parents[2] / 'nautilus' / 'manifests' / 'nights_validation_K.csv'
+
+
+def validation_nights(path):
+    if not path:
+        return []
+    t = Table.read(path, format='ascii.csv')
+    return sorted({str(n) for n in t['night']})
 
 
 def era_of(night):
     return MOSFIRE.era_for_date(f'{night[:4]}-{night[4:6]}-{night[6:]}')[0]
 
 
-def load(table):
+def load(table, skip=()):
     t = Table.read(table, format='ascii.ecsv')
     t = t[np.asarray(t['filter']).astype(str) == 'K']
+    t = t[~np.isin(np.asarray(t['night']).astype(str), list(skip))]
     metric = np.asarray(t['metric']).astype(str)
     frame = np.asarray(t['frame']).astype(str)
     flag = np.asarray(t['flag']).astype(str)
@@ -88,15 +104,21 @@ def main(argv=None):
     p.add_argument('--table', default=str(TABLE))
     p.add_argument('--json')
     p.add_argument('--png')
+    p.add_argument('--validation-manifest', default=str(VALIDATION_MANIFEST),
+                   help='manifest whose nights are left out of the sample')
+    p.add_argument('--no-validation-exclusion', action='store_true',
+                   help='keep the validation nights in the sample')
     a = p.parse_args(argv)
-    nights, per_frame = load(a.table)
+    skip = [] if a.no_validation_exclusion else validation_nights(a.validation_manifest)
+    nights, per_frame = load(a.table, skip)
+    print(f'validation nights left out: {skip}')
     fitted = [n for n in nights if n['fitted']]
     print(f'{len(nights)} K nights with a night thermal row; {len(fitted)} fitted '
           f'({sum("twilight" in n["flag"] for n in nights)} twilight, '
           f'{sum("noise_limited" in n["flag"] for n in nights)} noise_limited)')
     out = {'script': 'scripts/mosfire/thermal_defaults.py', 'table': Path(a.table).name,
            'clip': {'mad_clip': combine.MAD_CLIP, 'min_for_clip': combine.MIN_FOR_CLIP, 'mad': 'raw (D22)'},
-           'eras': {}}
+           'excluded_validation': skip, 'eras': {}}
     kept = []
     for era in MOSFIRE.eras:
         rows = [n for n in fitted if era_of(n['night']) is era]
